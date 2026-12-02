@@ -8,6 +8,11 @@ export { createApp } from './app';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 
+/** The database the live server uses: PANEL_DB_PATH, else data/panel.sqlite in this checkout. */
+export function panelDbPath(env: Record<string, string | undefined> = process.env): string {
+  return env.PANEL_DB_PATH || path.join(projectRoot, 'data/panel.sqlite');
+}
+
 /**
  * Persistent Cloudflare tunnels for the live instance. An isolated instance (PANEL_DB_PATH) only
  * gets them with an explicit PANEL_CLOUDFLARE_CONFIG: two panels sharing one named tunnel would
@@ -28,7 +33,7 @@ function cloudflareTunnels(dbPath: string) {
 export async function startServer(overrides: Partial<AppOptions> & { port?: number; hostname?: string } = {}) {
   const port = overrides.port ?? Number(process.env.PORT || 4958);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT must be an integer from 0 to 65535');
-  const dbPath = overrides.dbPath ?? (process.env.PANEL_DB_PATH || path.join(projectRoot, 'data/panel.sqlite'));
+  const dbPath = overrides.dbPath ?? panelDbPath();
   const app = await createApp({
     dbPath,
     tunnelOptions: cloudflareTunnels(dbPath),

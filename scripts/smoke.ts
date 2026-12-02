@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { RuntimeTargetsResponse } from '../shared/runtime-targets';
+import type { AuthStatus } from '../shared/auth';
 import type { LogLine, LogoFile, Project, RunMode, Settings } from '../shared/types';
 
 // Only registers and runs disposable fixtures; never scans or changes settings.
@@ -240,6 +241,14 @@ async function main(): Promise<void> {
 
   try {
     assert.equal((await api<{ ok: boolean }>('GET', '/api/health')).ok, true);
+    // Device pairing is public to query; the smoke checks need an instance with pairing off.
+    const auth = await api<AuthStatus>('GET', '/api/auth/status');
+    assert.equal(typeof auth.required, 'boolean', 'Auth status must report whether pairing is required');
+    assert.equal(auth.required, false, 'Pairing is on for this instance; run the smoke checks against an instance with pairing off (or `bun run pair --off` for an isolated one)');
+    assert.deepEqual(auth, { required: false, paired: false, session: null });
+    assert.deepEqual(await api<{ sessions: unknown[] }>('GET', '/api/auth/sessions'), { sessions: [] });
+    await rejected('POST', '/api/auth/pair', { code: 'not a code' });
+    console.log('[smoke] device pairing status (off) passed');
     const settings = (await api<{ settings: Settings }>('GET', '/api/settings')).settings;
     const searchBase = {
       duckduckgo: 'https://duckduckgo.com/?q=', google: 'https://www.google.com/search?q=',

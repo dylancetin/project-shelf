@@ -176,3 +176,7 @@ body { min-width: 0; margin: 0; overflow: hidden; }
   .embed-tabpanel-logs { padding-block: 8px; }
   .embed-log-frame { min-height: 96px; }
 }
+
+/* Unpaired */
+.embed-unpaired { display: flex; align-items: center; padding: 14px; }
+.embed-unpaired .embed-empty { flex: 1; }

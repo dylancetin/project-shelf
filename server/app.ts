@@ -22,6 +22,7 @@ import { isLoopbackHostname } from '../shared/hostnames';
 import { effectivePort, resolveRuntimeTargets, type RuntimeTargetsResponse } from '../shared/runtime-targets';
 import { EMBED_PAGE, embedFramingPolicy } from './embed';
 import { TunnelAccessResolver, tunnelRules } from './tunnel-access';
+import { authGate, authRoutes, DeviceAuth, type AuthEnv, type DeviceAuthOptions } from './auth';
 
 const MAX_BODY = 5 * 1024 * 1024;
 const JSON_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
@@ -39,6 +40,7 @@ export interface AppOptions {
   /** Interval for removing agent previews whose T3 thread is settled; disabled when unset. */
   agentThreadCheckMs?: number;
   tunnelOptions?: TunnelOptions;
+  authOptions?: DeviceAuthOptions;
 }
 
 export function json(data: unknown, status = 200): Response {
@@ -52,8 +54,8 @@ function requestError(error: unknown): Response {
 }
 
 type AppEnv = {
-  Bindings: { panelPort?: number };
-  Variables: { projectId: string; project: ProjectData };
+  Bindings: { panelPort?: number } & AuthEnv['Bindings'];
+  Variables: { projectId: string; project: ProjectData } & AuthEnv['Variables'];
 };
 
 const TRUSTED_PANEL_ORIGIN = 'https://panel.tail750ac6.ts.net';
@@ -120,6 +122,7 @@ async function body(request: Request): Promise<Record<string, unknown>> {
 
 export async function createApp(options: AppOptions) {
   const store = new Store(options.dbPath, options.initialSettings);
+  const auth = new DeviceAuth(store.db, options.authOptions);
   const tunnels = new TunnelManager(store, options.tunnelOptions);
   // Layered tunnel access is computed from every registration and the Settings default.
   const accessResolver = (projects = store.list()) => new TunnelAccessResolver(projects, store.settings().tunnelAllowedEmails ?? []);
@@ -240,6 +243,8 @@ export async function createApp(options: AppOptions) {
     validateMutationOrigin(c.req.raw, store.settings().hostnames, c.env.panelPort);
     await next();
   });
+  // Device pairing: once on, everything but the public routes needs a paired session cookie.
+  router.use('*', authGate(auth));
   router.use('/api/*', async (c, next) => {
     // Hono dispatches HEAD through GET handlers. Keep the existing API method
     // contract; only frontend files and browser search endpoints accept HEAD.
@@ -253,6 +258,7 @@ export async function createApp(options: AppOptions) {
   router.all('/opensearch.xml', () => { throw new ApiError(405, 'Method not allowed'); });
 
   router.get('/api/health', () => json({ ok: true }));
+  router.route('/api/auth', authRoutes(auth, body));
   router.all('/mcp', async c => {
     authorizeMcp(c.req.raw, agentToken, store.settings().hostnames);
     if (c.req.method !== 'POST') return json({ error: 'Stateless MCP accepts POST only' }, 405);
@@ -459,11 +465,11 @@ export async function createApp(options: AppOptions) {
     return serveStatic(c.req.raw, options.staticDir, () => embedFramingPolicy(new URL(c.req.url), store.settings(), store.list()));
   });
 
-  async function fetch(request: Request, server?: { readonly port: number | undefined }): Promise<Response> {
+  async function fetch(request: Request, server?: PanelServer): Promise<Response> {
     if (closing) return json({ error: 'The server is shutting down' }, 503);
     // Bun supplies the listener here. A proxy's Host header may omit its port;
     // use the actual listener rather than that header for trusted alias origins.
-    const pending = Promise.resolve().then(() => router.fetch(request, { panelPort: server?.port })).catch(requestError);
+    const pending = Promise.resolve().then(() => router.fetch(request, { panelPort: server?.port, address: server?.requestIP?.(request)?.address ?? '' })).catch(requestError);
     requests.add(pending);
     try { return await pending; }
     finally { requests.delete(pending); }
@@ -484,7 +490,13 @@ export async function createApp(options: AppOptions) {
     return closePromise;
   }
 
-  return { fetch, close, store, processes, agentServers, tunnels };
+  return { fetch, close, store, processes, agentServers, tunnels, auth };
+}
+
+/** The parts of Bun's Server the app reads: the listener port and the client address. */
+export interface PanelServer {
+  readonly port: number | undefined;
+  requestIP?(request: Request): { address: string } | null;
 }
 
 async function serveStatic(request: Request, staticDir: string | undefined, embedPolicy: () => string): Promise<Response> {

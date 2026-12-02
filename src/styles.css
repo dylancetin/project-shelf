@@ -365,7 +365,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .remove-panel .checkbox-row { color: #94785d; }
 
 .settings-dialog { width: min(690px, 100%); }
-.settings-tabs { display: flex; gap: 24px; align-items: center; border-bottom: 1px solid var(--line); margin-bottom: 27px; }
+.settings-tabs { display: flex; gap: 18px; align-items: center; border-bottom: 1px solid var(--line); margin-bottom: 27px; }
 .settings-tabs > button { display: flex; gap: 7px; align-items: center; padding: 13px 0; font-size: 13px; color: var(--quiet); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .settings-tabs > button.selected { color: var(--ink); border-bottom-color: var(--ink); }
 .settings-tabs > button:hover { color: var(--ink); }

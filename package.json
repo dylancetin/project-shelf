@@ -12,6 +12,7 @@
     "start": "bun server/index.ts",
     "test": "bun test",
     "smoke": "bun scripts/smoke.ts",
+    "pair": "bun scripts/pair.ts",
     "typecheck": "tsc --noEmit",
     "extension:build": "tsc --noEmit && bun scripts/build-extension.ts"
   },

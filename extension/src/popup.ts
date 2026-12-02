@@ -1,9 +1,10 @@
 import { DEFAULT_BUBBLE_SETTINGS, embedUrl, type BubbleSettings, type HostToEmbedMessage } from '../../shared/embed';
 import { chrome, element, hasAccess, message, readBubbleSettings, readSettings, writeBubbleSettings } from './browser';
 import { pageOrigin } from './bubble-hosts';
-import { appBaseUrl, checkConnection } from './core';
+import { appBaseUrl, checkConnection, checkPairing } from './core';
 import { syncBubbleScript } from './connection';
 import { acceptEmbedMessage, withoutHiddenOrigin } from './embed-host';
+import { showUnpaired } from './pairing-notice';
 
 const status = element('connection-status');
 const address = element('address');
@@ -82,6 +83,8 @@ async function load() {
     if (!await hasAccess(settings)) { status.textContent = 'Save settings to allow connection checks.'; return; }
     status.textContent = 'Checking connection…';
     await checkConnection(settings.url);
+    // Health is public. An unpaired browser gets nothing else, so explain that instead of mounting empty controls.
+    if (await checkPairing(settings.url).catch(() => null) === 'unpaired') { showUnpaired(status, settings.url); return; }
     status.textContent = 'Shelf is responding';
     status.classList.add('connected');
     await mountEmbed(appBaseUrl(settings.url));

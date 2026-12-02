@@ -6,7 +6,10 @@ import {
   agentEntries, alternateHostLinks, chooseScreen, entriesAfter, filterEntries, layoutFor, lastLogId, markEnd,
   projectEntries, targetKey, unseenStderr, uptimeLabel, type ScreenInput,
 } from '../src/embed/model';
-import { nextDelay } from '../src/embed/poll';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createPairingTracker, nextDelay, UNPAIRED_MS } from '../src/embed/poll';
+import { panelHome, Unpaired } from '../src/embed/Unpaired';
 
 function project(id: string, status: Project['runtime']['status'], overrides: Partial<Project> = {}): RuntimeTarget {
   return {
@@ -167,5 +170,57 @@ describe('polling cadence', () => {
     expect(nextDelay(6000, [], undefined)).toBe(6000);
     // Never faster than the interval it was given.
     expect(nextDelay(120_000, [], unmatched)).toBe(120_000);
+  });
+});
+
+describe('a browser the panel refuses as unpaired', () => {
+  const running = [project('a', 'running')];
+
+  test('hides the bubble and shows no runtime the frame fetched before the refusal', () => {
+    const bubble = chooseScreen({ ...base, surface: 'bubble', unpaired: true, pageTargets: running });
+    expect(bubble.kind).toBe('unpaired');
+    expect(layoutFor('bubble', bubble, { kind: 'panel' })).toBe('hidden');
+    expect(layoutFor('bubble', bubble, { kind: 'bubble' })).toBe('hidden');
+    const popup = chooseScreen({ ...base, unpaired: true, pageTargets: [], catalog: running, pickedKey: 'project:a' });
+    expect(popup.kind).toBe('unpaired');
+    expect(layoutFor('popup', popup, { kind: 'bubble' })).toBe('panel');
+    // Once paired again the same answers are shown as usual.
+    expect(chooseScreen({ ...base, surface: 'bubble', unpaired: false, pageTargets: running }).kind).toBe('controls');
+  });
+
+  test('one refusal marks the frame unpaired, and only an answer to a later request clears it', () => {
+    const pairing = createPairingTracker();
+    const seen: boolean[] = [];
+    const stop = pairing.subscribe(() => seen.push(pairing.unpaired));
+    expect(pairing.unpaired).toBe(false);
+    const stale = pairing.begin();
+    pairing.refused();
+    pairing.refused();
+    expect(pairing.unpaired).toBe(true);
+    // A reply that was already in flight when the session ended is not evidence of pairing.
+    pairing.answered(stale);
+    expect(pairing.unpaired).toBe(true);
+    const fresh = pairing.begin();
+    pairing.answered(fresh);
+    expect(pairing.unpaired).toBe(false);
+    expect(seen).toEqual([true, false]);
+    stop();
+    pairing.refused();
+    expect(seen).toEqual([true, false]);
+  });
+
+  test('rechecks slowly while unpaired instead of at the usual pace', () => {
+    expect(nextDelay(2000, null, undefined, true)).toBe(UNPAIRED_MS);
+    expect(nextDelay(6000, [], { idle: (targets: unknown[]) => targets.length === 0, ms: 60_000 }, true)).toBe(60_000);
+    expect(nextDelay(2000, null, undefined, false)).toBe(2000);
+    expect(UNPAIRED_MS).toBeGreaterThanOrEqual(15_000);
+  });
+
+  test('the popup explains it and links to the panel, in a new tab, to pair there', () => {
+    expect(panelHome({ href: 'http://beelinkk:4958/embed.html?surface=popup&url=http%3A%2F%2Fbeelinkk%3A5173' })).toBe('http://beelinkk:4958/');
+    expect(panelHome({ href: 'https://shelf.example.test/shelf/embed.html?surface=popup' })).toBe('https://shelf.example.test/shelf/');
+    const html = renderToStaticMarkup(createElement(Unpaired, { home: 'http://beelinkk:4958/' }));
+    expect(html).toContain('not paired');
+    expect(html).toMatch(/<a [^>]*href="http:\/\/beelinkk:4958\/"[^>]*target="_blank"/);
   });
 });

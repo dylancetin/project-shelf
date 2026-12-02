@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { FolderOpen, GlobeHemisphereWest, UploadSimple, Plus, X, ArrowClockwise, Check, FileHtml, ArrowRight, DownloadSimple, MagnifyingGlass, LockSimple } from '@phosphor-icons/react';
+import { FolderOpen, GlobeHemisphereWest, UploadSimple, Plus, X, ArrowClockwise, Check, FileHtml, ArrowRight, DownloadSimple, MagnifyingGlass, LockSimple, Devices } from '@phosphor-icons/react';
 import type { Settings } from '../shared/types';
 import { DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, type SearchEngine } from '../shared/search';
 import { api, errorMessage } from './api';
 import { Dialog, ErrorNotice, Field, IconButton, Spinner } from './components';
 import { PwaPanel } from './Pwa';
+import { DevicesSettings } from './DevicesSettings';
 import { useServerAvailable } from './connection';
 import { apiAsset } from './platform';
 import { parseTunnelAccess } from '../shared/tunnels';
 import { tunnelRulesProblem } from './TunnelAccessField';
 
-type Section = 'discovery' | 'search' | 'network' | 'bookmarks' | 'offline';
+type Section = 'discovery' | 'search' | 'network' | 'bookmarks' | 'devices' | 'offline';
+/** Sections whose actions apply right away, outside the Save button. */
+const immediate = (section: Section) => section === 'offline' || section === 'devices';
 
 export function SettingsDialog({ settings, onClose, onSaved, onChanged, notify }: { settings: Settings | null; onClose: () => void; onSaved: (settings: Settings) => void; onChanged: () => Promise<void>; notify: (message: string) => void }) {
   const available = useServerAvailable();
@@ -94,10 +97,10 @@ export function SettingsDialog({ settings, onClose, onSaved, onChanged, notify }
   function addRoot() { if (newRoot.trim()) { setRoots(current => [...new Set([...current, newRoot.trim()])]); setNewRoot(''); setSaved(false); } }
   function addHost() { if (newHost.trim()) { setHosts(current => [...new Set([...current, newHost.trim()])]); setNewHost(''); setSaved(false); } }
 
-  return <Dialog title="A workspace that fits." eyebrow="SETTINGS" className="settings-dialog" onClose={onClose} footer={<><span className="footer-hint">{section === 'offline' ? 'Saved in this browser.' : saved ? <span className="saved-label"><Check size={15} />Settings saved</span> : 'Stored locally, on this machine.'}</span><button className="button" onClick={onClose}>Done</button>{section !== 'offline' && <button className="button button-primary" onClick={() => void save()} disabled={working}>{saving ? <Spinner /> : <Check size={16} weight="bold" />}Save settings</button>}</>}>
-    <div className="settings-tabs">{([{ id: 'discovery', label: 'Project folders', icon: FolderOpen }, { id: 'search', label: 'Search', icon: MagnifyingGlass }, { id: 'network', label: 'Network', icon: GlobeHemisphereWest }, { id: 'bookmarks', label: 'Bookmarks', icon: UploadSimple }, { id: 'offline', label: 'Offline app', icon: DownloadSimple }] as const).map(item => <button key={item.id} className={section === item.id ? 'selected' : ''} onClick={event => { setSection(item.id); setError(''); event.currentTarget.closest('.dialog-content')?.scrollTo({ top: 0 }); }} aria-pressed={section === item.id}><item.icon size={17} />{item.label}</button>)}</div>
+  return <Dialog title="A workspace that fits." eyebrow="SETTINGS" className="settings-dialog" onClose={onClose} footer={<><span className="footer-hint">{section === 'offline' ? 'Saved in this browser.' : section === 'devices' ? 'Device changes apply right away.' : saved ? <span className="saved-label"><Check size={15} />Settings saved</span> : 'Stored locally, on this machine.'}</span><button className="button" onClick={onClose}>Done</button>{!immediate(section) && <button className="button button-primary" onClick={() => void save()} disabled={working}>{saving ? <Spinner /> : <Check size={16} weight="bold" />}Save settings</button>}</>}>
+    <div className="settings-tabs">{([{ id: 'discovery', label: 'Project folders', icon: FolderOpen }, { id: 'search', label: 'Search', icon: MagnifyingGlass }, { id: 'network', label: 'Network', icon: GlobeHemisphereWest }, { id: 'bookmarks', label: 'Bookmarks', icon: UploadSimple }, { id: 'devices', label: 'Devices', icon: Devices }, { id: 'offline', label: 'Offline app', icon: DownloadSimple }] as const).map(item => <button key={item.id} className={section === item.id ? 'selected' : ''} onClick={event => { setSection(item.id); setError(''); event.currentTarget.closest('.dialog-content')?.scrollTo({ top: 0 }); }} aria-pressed={section === item.id}><item.icon size={17} />{item.label}</button>)}</div>
     {error && <ErrorNotice message={error} onDismiss={() => setError('')} />}
-    {section === 'offline' ? <PwaPanel /> : loading ? <div className="settings-loading"><Spinner size={24} /><p>Opening your workspace settings…</p></div> : <>
+    {section === 'offline' ? <PwaPanel /> : section === 'devices' ? <DevicesSettings notify={notify} /> : loading ? <div className="settings-loading"><Spinner size={24} /><p>Opening your workspace settings…</p></div> : <>
       {section === 'search' && <section className="settings-section">
         <div className="section-heading"><h3>Choose your search engine</h3></div>
         <p className="section-description">Use your preferred engine when searching from the browser address bar. DuckDuckGo is the default.</p>

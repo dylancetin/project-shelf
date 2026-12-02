@@ -1,0 +1,70 @@
+/* Pairing screen: the whole page for an unpaired browser. Quiet and centered. */
+.pairing-screen { min-height: 100dvh; display: flex; justify-content: center; align-items: flex-start; padding: max(12vh, 40px) 22px 48px; background: var(--canvas); }
+.pairing-panel { width: min(420px, 100%); min-width: 0; }
+.pairing-brand { display: inline-flex; align-items: center; gap: 9px; margin-bottom: 30px; color: var(--ink); font-family: var(--serif); font-size: 18px; letter-spacing: -.4px; }
+.pairing-panel h1 { overflow-wrap: anywhere; }
+.pairing-lead { margin-top: 12px; color: var(--secondary); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.pairing-form { margin-top: 30px; }
+.pairing-form .field { margin-bottom: 20px; }
+.pairing-form .field > input { background: var(--paper); }
+.pairing-form .field > input[aria-invalid="true"] { border-color: #d9b2a6; }
+.pairing-code-input { font-family: var(--mono); font-size: 22px !important; letter-spacing: .14em; text-transform: uppercase; }
+.pairing-code-input::placeholder { letter-spacing: .14em; }
+.pairing-optional { margin-left: 4px; color: var(--quiet); font-weight: 400; }
+.pairing-error { margin: -6px 0 18px; padding: 10px 12px; border: 1px solid #efdcd5; border-radius: 5px; background: #fdf4ee; color: #975c4d; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.pairing-submit { width: 100%; min-height: 40px; }
+.pairing-hint { margin-top: 26px; }
+.pairing-hint code, .devices-facts code, .devices-empty code { font-family: var(--mono); font-size: 11px; }
+.pairing-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: 28px 0 20px; }
+.pairing-inline-button { display: inline-flex; min-height: 0; font-size: inherit; vertical-align: baseline; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Settings → Devices */
+.devices-facts { display: grid; gap: 11px; margin: 0 0 24px; padding: 0; list-style: none; }
+.devices-facts li { display: flex; gap: 10px; align-items: flex-start; color: var(--secondary); font-size: 13px; line-height: 1.65; }
+.devices-facts li > svg { margin-top: 2px; color: var(--quiet); }
+.devices-facts li > span { min-width: 0; overflow-wrap: anywhere; }
+.devices-enable { padding-top: 21px; border-top: 1px solid var(--line); }
+.devices-link { text-decoration: underline; text-underline-offset: 3px; }
+.device-list { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.device-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 13px 12px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); }
+.device-row.is-current { background: var(--surface-subtle); }
+.device-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 5px; background: var(--canvas); color: var(--secondary); }
+.device-main { min-width: 0; }
+.device-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 22px; }
+.device-name strong { min-width: 0; color: var(--ink); font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.device-name .subtle-tag { padding: 3px 5px; }
+.device-meta { margin-top: 3px; color: var(--quiet); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.device-actions { display: flex; align-items: center; gap: 4px; }
+.device-revoke { min-height: 32px; padding: 0 10px; gap: 6px; font-size: 12px; }
+.device-rename { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.device-rename input { flex: 1 1 160px; min-width: 0; padding: 6px 9px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); color: var(--ink); font-size: 14px; outline-offset: 2px; }
+.device-rename input:focus { border-color: var(--focus); }
+.device-rename input[aria-invalid="true"] { border-color: #d9b2a6; }
+.device-rename .icon-button { width: 32px; height: 32px; }
+.device-rename .field-error { flex-basis: 100%; }
+.device-confirm { grid-column: 1 / -1; margin-top: 8px; padding: 10px 12px; border: 1px solid #efdcd5; border-radius: 6px; background: #fdf4ee; color: #975c4d; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.device-confirm p { margin: 0; }
+.device-confirm > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.device-confirm .button { min-height: 30px; padding: 0 10px; gap: 6px; font-size: 12px; }
+.form-section > .device-confirm { margin-top: 0; }
+.devices-empty { padding: 18px 14px; border: 1px dashed var(--line-hover); border-radius: 5px; color: var(--secondary); font-size: 13px; line-height: 1.6; }
+.devices-only-hint { margin-top: 10px; }
+.pairing-code-card { padding: 20px 18px 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); }
+.pairing-code-label { color: var(--quiet); font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.pairing-code-value { margin-top: 8px; color: var(--ink); font-family: var(--mono); font-size: clamp(30px, 9vw, 42px); letter-spacing: .12em; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: all; }
+.pairing-code-card.is-expired .pairing-code-value { color: var(--quiet); text-decoration: line-through; text-decoration-thickness: 1px; }
+.pairing-code-expiry { margin-top: 6px; color: var(--secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pairing-code-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 12px; }
+.pairing-code-actions .button { min-height: 34px; font-size: 12px; }
+.pairing-code-actions .text-button { margin-left: auto; padding: 0 4px; }
+.pairing-code-link { font-size: 11px; color: var(--secondary); overflow-wrap: anywhere; word-break: break-all; }
+
+@media (max-width: 540px) {
+  .pairing-screen { padding: 56px 20px 40px; }
+  .pairing-brand { margin-bottom: 24px; }
+  .settings-dialog:has(.devices-facts, .device-list) .footer-hint { flex: 1; }
+  .device-row { grid-template-columns: auto minmax(0, 1fr); padding: 12px 10px; }
+  .device-actions { grid-column: 2; justify-content: flex-start; margin: 6px 0 0 -8px; }
+  .device-revoke, .device-confirm .button { min-height: 38px; }
+  .pairing-code-card { padding: 17px 14px 14px; }
+}

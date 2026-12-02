@@ -12,6 +12,8 @@ export const targetKey = (target: RuntimeTarget): TargetKey => target.kind === '
 /** What the frame shows. Derived from the polled data and the user's picks, never stored. */
 export type EmbedScreen =
   | { kind: 'loading' }
+  /** The panel refused this browser because it is not paired: the bubble hides, the popup explains. */
+  | { kind: 'unpaired' }
   /** Bubble surface with nothing to show: no runtime serves the page, or the site is hidden. */
   | { kind: 'idle' }
   /** Popup surface whose page matches nothing: every active runtime, to pick from. */
@@ -23,6 +25,8 @@ export type PanelView = { kind: 'bubble' } | { kind: 'panel' };
 
 export interface ScreenInput {
   surface: EmbedSurface;
+  /** The panel answered that this browser is not paired. Outranks every polled answer, which may be stale. */
+  unpaired?: boolean;
   hiddenHere: boolean;
   /** Runtimes serving the page, in the server's order; null until the first answer. */
   pageTargets: RuntimeTarget[] | null;
@@ -36,6 +40,7 @@ export interface ScreenInput {
 
 export function chooseScreen(input: ScreenInput): EmbedScreen {
   const { surface, pageTargets, catalog } = input;
+  if (input.unpaired) return { kind: 'unpaired' };
   if (surface === 'bubble' && input.hiddenHere) return { kind: 'idle' };
   if (pageTargets === null) return { kind: 'loading' };
   const first = pageTargets[0];

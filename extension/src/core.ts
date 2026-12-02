@@ -86,3 +86,36 @@ export async function checkConnection(value: string, request: typeof fetch = fet
     clearTimeout(timeout);
   }
 }
+
+/** The server's `code` for a request refused because this browser has no paired session (shared/auth.ts). */
+export const UNPAIRED_CODE = 'unpaired';
+export const UNPAIRED_MESSAGE = 'This browser is not paired with your Shelf. Open Shelf in a normal tab and pair it there; the extension then uses the same pairing.';
+
+/** Thrown where a server answer means "pair this browser first", so pages can show the pairing notice instead of a failure. */
+export class UnpairedError extends Error {
+  constructor() { super(UNPAIRED_MESSAGE); this.name = 'UnpairedError'; }
+}
+
+/** Whether an answer is the gate's refusal for an unpaired browser: 401 with `code: 'unpaired'`. */
+export function isUnpairedAnswer(status: number, data: unknown): boolean {
+  return status === 401 && !!data && typeof data === 'object' && (data as { code?: unknown }).code === UNPAIRED_CODE;
+}
+
+export type PairingState = 'paired' | 'unpaired' | 'off';
+
+/**
+ * Asks the panel whether this browser is paired. Extension pages with host access send the panel's
+ * cookies like a first-party request, so this sees the same session as a normal tab. A server without
+ * pairing (404) counts as off; a network failure throws, like `checkConnection`.
+ */
+export async function checkPairing(value: string, request: typeof fetch = fetch, timeoutMs = 2500): Promise<PairingState> {
+  const url = new URL('api/auth/status', appBaseUrl(value)).href;
+  const response = await request(url, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store', credentials: 'include', redirect: 'error', referrerPolicy: 'no-referrer' });
+  if (response.status === 404) return 'off';
+  const data: unknown = await response.json().catch(() => null);
+  if (isUnpairedAnswer(response.status, data)) return 'unpaired';
+  if (!response.ok || !data || typeof data !== 'object') throw new Error(`Your shelf returned HTTP ${response.status} for its pairing status.`);
+  const status = data as { required?: unknown; paired?: unknown };
+  if (status.required !== true) return 'off';
+  return status.paired === true ? 'paired' : 'unpaired';
+}

@@ -46,3 +46,9 @@ export function saveSnapshot(projects: Project[], settings: Settings | null, sto
   try { (storage ?? localStorage).setItem(shelfPlatform().snapshotKey ?? snapshotKey, JSON.stringify(snapshot)); return savedAt; }
   catch { return null; } // Full storage must not break the live shelf.
 }
+
+/** Forgets the saved shelf, e.g. once the server says this browser is no longer paired. */
+export function clearSnapshot(storage?: Pick<Storage, 'removeItem'>) {
+  try { (storage ?? localStorage).removeItem(shelfPlatform().snapshotKey ?? snapshotKey); }
+  catch { /* Disabled storage has nothing to forget. */ }
+}

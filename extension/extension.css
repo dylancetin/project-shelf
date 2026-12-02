@@ -51,6 +51,7 @@ strong { font-weight: 600; }
 .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .feedback { min-height: 42px; margin-top: 16px; color: #487252; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .feedback.error { color: #984c43; }
+.feedback.unpaired { color: #887445; }
 .host-list { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .host-list li { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .host-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -76,6 +77,9 @@ strong { font-weight: 600; }
 .popup-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
 .popup-status { color: var(--secondary); font-size: 11px; line-height: 1.6; }
 .popup-status.connected { color: #487252; }
+.popup-status.unpaired { color: #887445; }
+.unpaired .pairing-link { display: inline; min-height: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.popup .unpaired .pairing-link { min-height: 0; }
 .popup-show-bubble { min-height: 28px; padding: 4px 10px; font-size: 11px; white-space: nowrap; }
 .popup .text-link { min-height: 28px; font-size: 11px; }
 .popup-embed { border-top: 1px solid var(--line); }

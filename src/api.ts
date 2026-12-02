@@ -3,6 +3,15 @@ import { shelfPlatform } from './platform';
 import type { AgentServer } from '../shared/agent-servers';
 import type { TunnelState } from '../shared/tunnels';
 import type { RuntimeTargetsResponse } from '../shared/runtime-targets';
+import { UNPAIRED_CODE, type AuthStatus, type DeviceSession, type PairingCode } from '../shared/auth';
+
+/** A non-2xx API answer. `code` is the server's machine-readable reason, when it sends one. */
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
+}
+/** Fired on window when any request is refused because this browser is not paired. */
+export const UNPAIRED_EVENT = 'shelf:unpaired';
+export const isUnpaired = (error: unknown) => error instanceof ApiRequestError && error.code === UNPAIRED_CODE;
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const options: RequestInit = {
@@ -14,7 +23,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const transport = shelfPlatform().request;
   const response = await (transport ? transport(path, options) : fetch(`/api${path}`, options));
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error || `Request failed (${response.status}).`);
+  if (!response.ok) {
+    const code = typeof data?.code === 'string' ? data.code : undefined;
+    if (response.status === 401 && code === UNPAIRED_CODE && typeof window !== 'undefined') window.dispatchEvent(new Event(UNPAIRED_EVENT));
+    throw new ApiRequestError(data?.error || `Request failed (${response.status}).`, response.status, code);
+  }
   if (data === null) throw new Error('The server returned an unexpected response. Please try again.');
   return data as T;
 }
@@ -23,6 +36,16 @@ const body = (data: unknown): RequestInit => ({ method: 'POST', body: JSON.strin
 const idPath = (id: string) => `/projects/${encodeURIComponent(id)}`;
 
 export const api = {
+  authStatus: (signal?: AbortSignal) => request<AuthStatus>('/auth/status', { signal }),
+  pair: (code: string, name?: string) => request<{ status: AuthStatus }>('/auth/pair', body({ code, ...(name ? { name } : {}) })),
+  /** Turns pairing on by pairing this browser as the first device. */
+  enablePairing: (name?: string) => request<{ status: AuthStatus }>('/auth/enable', body(name ? { name } : {})),
+  createPairingCode: () => request<PairingCode>('/auth/codes', body({})),
+  sessions: (signal?: AbortSignal) => request<{ sessions: DeviceSession[] }>('/auth/sessions', { signal }),
+  renameSession: (id: string, name: string) => request<{ session: DeviceSession }>(`/auth/sessions/${encodeURIComponent(id)}`, { ...body({ name }), method: 'PATCH' }),
+  revokeSession: (id: string) => request<{ ok: boolean }>(`/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** Turns pairing off: every session and pending code is removed. */
+  disablePairing: () => request<{ status: AuthStatus }>('/auth/sessions', { method: 'DELETE' }),
   agentServers: (signal?: AbortSignal) => request<{ servers: AgentServer[] }>('/agent-servers', { signal }),
   /** Stops the process tree and keeps the registration, port, and any open tunnel; restart runs it again. */
   stopAgentServer: (id: string) => request<{ server: AgentServer }>(`/agent-servers/${encodeURIComponent(id)}/stop`, body({})),

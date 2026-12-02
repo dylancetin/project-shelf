@@ -11,9 +11,10 @@ import {
   type ClearMark, type EmbedScreen, type PanelView, type TargetKey,
 } from './model';
 import { Panel } from './Panel';
-import { usePoll } from './poll';
+import { usePoll, useUnpaired } from './poll';
 import { RuntimeList } from './RuntimeList';
 import { SettingsMenu } from './SettingsMenu';
+import { Unpaired } from './Unpaired';
 
 export interface EmbedParams { surface: EmbedSurface; pageUrl: URL | null }
 
@@ -67,6 +68,9 @@ export function EmbedApp({ surface, pageUrl }: EmbedParams) {
   const panelCard = useRef<HTMLDivElement>(null);
   const restoreBubbleFocus = useRef(false);
 
+  // Refused as unpaired: the bubble draws nothing and the popup explains. The page (or, with no page, the catalog)
+  // poll keeps asking slowly, and the first answer after this browser is paired brings everything back.
+  const unpaired = useUnpaired();
   const watching = surface === 'popup' || view.kind === 'panel';
   const tab = tabChoice ?? settings.defaultTab;
 
@@ -78,7 +82,7 @@ export function EmbedApp({ surface, pageUrl }: EmbedParams) {
   const needsCatalog = surface === 'popup' && pageTargets !== null && pageTargets.length === 0;
   const catalog = usePoll('catalog', loadCatalog, WATCHING_MS, needsCatalog);
 
-  const screen = chooseScreen({ surface, hiddenHere, pageTargets, catalog: catalog.data?.targets ?? null, selectedKey, pickedKey });
+  const screen = chooseScreen({ surface, unpaired, hiddenHere, pageTargets, catalog: catalog.data?.targets ?? null, selectedKey, pickedKey });
   const controls = screen.kind === 'controls' ? screen : null;
   const layout = layoutFor(surface, screen, view);
   const settled = useFrameSettled(layout);
@@ -149,7 +153,9 @@ export function EmbedApp({ surface, pageUrl }: EmbedParams) {
   const offline = controls ? (controls.origin === 'page' ? page.error !== null : catalog.error !== null) : false;
 
   let content: React.ReactNode = null;
-  if (screen.kind === 'loading') {
+  if (screen.kind === 'unpaired') {
+    content = surface === 'popup' ? <Unpaired /> : null;
+  } else if (screen.kind === 'loading') {
     content = surface === 'popup' ? <p className="embed-loading" role="status"><Spinner size={16} />Looking for your servers…</p> : null;
   } else if (screen.kind === 'list') {
     content = <div className="embed-card">

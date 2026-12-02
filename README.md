@@ -44,6 +44,21 @@ Project commands execute as the account running the panel. The panel is intended
 Mutating API requests accept the request's own origin, the hostnames in **Settings → Network** using HTTP/HTTPS on the panel's port or standard HTTPS (443), and exactly **https://panel.tail750ac6.ts.net**. Network hostname edits take effect immediately; only add hosts you trust to control the panel. Imported service URLs and per-entry hostname overrides do not automatically become trusted API origins, nor do other service ports. Unknown/null/extension origins and cross-origin requests without an allowed Origin remain blocked. Forwarded headers do not grant access, and this does not enable cross-origin browser API access (CORS).
 
 
+## Device pairing
+
+Pairing makes the panel answer only browsers you have paired. It is off until you turn it on, so a fresh install behaves as before. Turning it on pairs the browser you are using; every other browser then sees a pairing screen and the API refuses it (401). To add a browser, create a single-use code on a paired one (it expires after 10 minutes, or open its `#pair=` link) and enter it on the new browser. Each paired browser is listed with its name, address and when it was last seen; you can rename or revoke any of them, and revoking takes effect on its next request. Turning pairing off removes every pairing and opens the panel again.
+
+Cookies belong to one hostname, so a browser pairs once per address it uses (`beelinkk:4958`, the LAN IP, the Tailscale name, …). The session cookie is `HttpOnly`, `SameSite=Lax`, lasts 400 days while in use, and is `Secure` when the panel is reached over https. Health checks, the MCP endpoint (its own bearer token), `/search` and `/opensearch.xml`, and the frontend files stay reachable so the pairing screen can load.
+
+Locked out (no paired browser left)? On the server run:
+
+```sh
+bun run pair        # prints a new code and a link; works while the panel runs
+bun run pair --off  # turns pairing off instead
+```
+
+Both use the same database as the server (`PANEL_DB_PATH`, else `data/panel.sqlite`).
+
 ## Cloudflare tunnel setup
 
 The panel owns one remotely managed named tunnel (`project-shelf`) in your Cloudflare account. It adds and removes the routes, proxied DNS `CNAME` records, and Access applications for each hostname through the API. `cloudflared` runs as the transient user unit `project-shelf-cloudflared.service` in its own control group, so restarting `project-shelf` never interrupts it, and `Restart=always` brings it back after a crash. The panel starts it again at startup (after a reboot), restores routes, DNS and access for every open tunnel from SQLite, and stops it when no tunnel is open. Its token is read from `data/panel.sqlite.cloudflared-token` (0600). It never touches other tunnels or DNS records.
@@ -73,7 +88,7 @@ bun test
 bun run build
 ```
 
-With the app running, `bun run smoke` checks the API using temporary fixture projects, including development/build/production commands, stopping, logos, and duplication.
+With the app running (and pairing off), `bun run smoke` checks the API using temporary fixture projects, including development/build/production commands, stopping, logos, and duplication.
 
 ## Keep it running with systemd
 

@@ -4,7 +4,8 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Project, ProjectKind, RunMode, Settings } from '../shared/types';
 import { api, errorMessage, isActive, projectUrl, sourceLabel, urlLabel } from './api';
-import { Dialog, ErrorNotice, HostnameSelect, IconButton, OpenLink, ProjectAvatar, Spinner, Status, Toast, type OpenProject } from './components';
+import { Dialog, ErrorNotice, HostnameSelect, IconButton, OpenLink, ProjectAvatar, ShelfMark, Spinner, Status, Toast, type OpenProject } from './components';
+import { PairingGate } from './Pairing';
 import { AddProjectDialog } from './AddProjectDialog';
 import { DetailsSheet } from './DetailsSheet';
 import { SettingsDialog } from './SettingsDialog';
@@ -40,11 +41,12 @@ function readRoute(): Route {
 
 const viewHref = (view: View) => view === 'all' ? '#manage' : `#manage/${view}`;
 
-function ShelfMark() {
-  return <span className="shelf-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M5 23V6h4v17M12 23V4h4v19M19 23V9l4-1 3 14M3 24h23" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg></span>;
+/** Pairing decides whether the shelf mounts at all; an unpaired browser sees the pairing screen. */
+export default function App() {
+  return <PairingGate><Shelf /></PairingGate>;
 }
 
-export default function App() {
+function Shelf() {
   const { projects, setProjects, settings, setSettings, loading, unavailable, checking, savedAt, loadError, refresh } = useShelfData();
   const [error, setError] = useState('');
   const [route, setRoute] = useState<Route>(readRoute);

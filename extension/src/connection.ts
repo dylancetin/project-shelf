@@ -1,7 +1,7 @@
 import { chrome, hasAccess, readSettings, type ContentScript } from './browser';
 import { bubbleMatches, sameMatches } from './bubble-hosts';
 import { appBaseUrl, bridgeUrl, type ExtensionSettings } from './core';
-import { BRIDGE_CHANNEL, BRIDGE_SCRIPT_ID, BUBBLE_SCRIPT_ID, type BridgeReply } from './protocol';
+import { BRIDGE_CHANNEL, BRIDGE_SCRIPT_ID, BUBBLE_SCRIPT_ID, replyResponse, type BridgeReply } from './protocol';
 
 export async function registerBridge(settings: ExtensionSettings): Promise<void> {
   if (!await hasAccess(settings)) throw new Error('Allow access to your server in Extension connection settings.');
@@ -126,9 +126,7 @@ export class ExtensionConnection {
       const cleanup = () => { this.replies.delete(id); init.signal?.removeEventListener('abort', cancel); };
       this.replies.set(id, reply => {
         cleanup();
-        if (reply.error) { reject(new Error(reply.error)); return; }
-        if (!Number.isInteger(reply.status) || Number(reply.status) < 200 || Number(reply.status) > 599) { reject(new Error('Invalid server response.')); return; }
-        resolve(Response.json(reply.data ?? null, { status: reply.status }));
+        try { resolve(replyResponse(reply)); } catch (error) { reject(error); }
       });
       init.signal?.addEventListener('abort', cancel, { once: true });
       this.frame?.contentWindow?.postMessage({ channel: BRIDGE_CHANNEL, type: 'request', id, path,

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { appBaseUrl, bridgeUrl, checkConnection, extensionSnapshotKey, healthUrl, manageUrl, normalizeUrl, parseSettings, permissionOrigin } from '../extension/src/core';
-import { BRIDGE_CHANNEL, trustedParent, validApiRequest } from '../extension/src/protocol';
+import { appBaseUrl, bridgeUrl, checkConnection, checkPairing, extensionSnapshotKey, healthUrl, isUnpairedAnswer, manageUrl, normalizeUrl, parseSettings, permissionOrigin } from '../extension/src/core';
+import { BRIDGE_CHANNEL, refusedRequestId, replyResponse, trustedParent, validApiRequest } from '../extension/src/protocol';
+import { api, isUnpaired, UNPAIRED_EVENT } from '../src/api';
+import { UNPAIRED_CODE } from '../shared/auth';
 import { configurePlatform } from '../src/platform';
 import { readSnapshot, saveSnapshot } from '../src/offline';
 import { project } from './helpers';
@@ -104,6 +106,50 @@ describe('extension bridge boundaries', () => {
     }
   });
 
+  test('allows the device pairing routes, each only as a fixed path', () => {
+    const id = '12345678-1234-1234-1234-123456789abc';
+    for (const [path, method] of [['/auth/status', 'GET'], ['/auth/pair', 'POST'], ['/auth/enable', 'POST'], ['/auth/codes', 'POST'],
+      ['/auth/sessions', 'GET'], ['/auth/sessions', 'DELETE'], [`/auth/sessions/${id}`, 'PATCH'], [`/auth/sessions/${id}`, 'DELETE']] as const) {
+      expect(validApiRequest({ ...request, path, method })).toBe(true);
+    }
+    for (const path of ['/auth', '/auth/', '/auth/status/extra', '/auth/sessions/not-a-session', `/auth/sessions/${id}/extra`, '/auth/../settings', '/auth/status?x=1', '/auth/logout']) {
+      expect(validApiRequest({ ...request, path })).toBe(false);
+    }
+  });
+
+  test('answers a well-formed request it will not run with an error instead of leaving the page waiting', () => {
+    expect(refusedRequestId({ ...request, path: '/extension/bridge' })).toBe(request.id);
+    expect(refusedRequestId({ ...request, method: 'PUT' })).toBe(request.id);
+    expect(refusedRequestId(request)).toBeNull();
+    for (const input of [null, 'x', { ...request, id: 'not-an-id', path: '/nope' }, { ...request, channel: 'other', path: '/nope' }, { ...request, type: 'cancel', path: '/nope' }]) {
+      expect(refusedRequestId(input)).toBeNull();
+    }
+  });
+
+  test('passes an unpaired refusal through unchanged, so the app client sees code "unpaired"', async () => {
+    const refusal = { error: 'Pair this browser to use Project Shelf.', code: UNPAIRED_CODE };
+    const reply = { channel: BRIDGE_CHANNEL, type: 'reply', id: request.id, status: 401, data: refusal } as const;
+    const response = replyResponse(reply);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual(refusal);
+    expect(() => replyResponse({ ...reply, status: undefined, error: 'Could not reach your Shelf server.' })).toThrow('Could not reach');
+    expect(() => replyResponse({ ...reply, status: 99 })).toThrow('Invalid server response');
+
+    // End to end through the shared API client as the extension new tab configures it.
+    const events: Event[] = [];
+    const target = new EventTarget();
+    const previous = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = target;
+    target.addEventListener(UNPAIRED_EVENT, event => events.push(event));
+    configurePlatform({ request: async () => replyResponse(reply) });
+    try {
+      const error = await api.projects().then(() => null, (caught: unknown) => caught);
+      expect(isUnpaired(error)).toBe(true);
+      expect(error).toMatchObject({ status: 401, code: UNPAIRED_CODE, message: refusal.error });
+      expect(events).toHaveLength(1);
+    } finally { (globalThis as { window?: unknown }).window = previous; }
+  });
+
   test('requires both the exact extension origin and the actual parent window', () => {
     const parent = {} as Window;
     const other = {} as Window;
@@ -112,6 +158,35 @@ describe('extension bridge boundaries', () => {
     expect(trustedParent('https://evil.test', id, parent, parent)).toBe(false);
     expect(trustedParent('chrome-extension://pppppppppppppppppppppppppppppppp', id, parent, parent)).toBe(false);
     expect(trustedParent(`chrome-extension://${id}`, id, other, parent)).toBe(false);
+  });
+});
+
+describe('pairing status from extension pages', () => {
+  const answer = (status: number, body: unknown) => (async () => Response.json(body, { status })) as unknown as typeof fetch;
+
+  test('recognizes only the gate’s 401 with code "unpaired"', () => {
+    expect(isUnpairedAnswer(401, { error: 'x', code: 'unpaired' })).toBe(true);
+    for (const [status, body] of [[401, { error: 'x' }], [403, { code: 'unpaired' }], [401, null], [401, 'unpaired'], [200, { code: 'unpaired' }]] as const) {
+      expect(isUnpairedAnswer(status, body)).toBe(false);
+    }
+  });
+
+  test('asks the panel with this browser’s cookies and reads the answer', async () => {
+    let requested = '';
+    let options: RequestInit | undefined;
+    const request = (async (url: string | URL | Request, init?: RequestInit) => {
+      requested = String(url); options = init;
+      return Response.json({ required: true, paired: true, session: null });
+    }) as typeof fetch;
+    expect(await checkPairing('http://beelinkk:4958/shelf/?secret=1#manage', request)).toBe('paired');
+    expect(requested).toBe('http://beelinkk:4958/shelf/api/auth/status');
+    expect(options).toMatchObject({ credentials: 'include', cache: 'no-store', redirect: 'error' });
+    expect(await checkPairing('http://beelinkk:4958/', answer(200, { required: true, paired: false, session: null }))).toBe('unpaired');
+    expect(await checkPairing('http://beelinkk:4958/', answer(401, { error: 'Pair first', code: 'unpaired' }))).toBe('unpaired');
+    expect(await checkPairing('http://beelinkk:4958/', answer(200, { required: false, paired: false, session: null }))).toBe('off');
+    // A server from before pairing has no status route.
+    expect(await checkPairing('http://beelinkk:4958/', answer(404, { error: 'API route not found' }))).toBe('off');
+    await expect(checkPairing('http://beelinkk:4958/', answer(500, { error: 'boom' }))).rejects.toThrow('HTTP 500');
   });
 });
 

@@ -1,8 +1,9 @@
 import { chrome, element, message, readSettings } from './browser';
 import { bubbleMatches, bubblePatterns, parseHostnames, patternHostname } from './bubble-hosts';
-import { DEFAULT_URL, extensionSnapshotKey, normalizeUrl, permissionOrigin, SETTINGS_KEY, type ExtensionSettings } from './core';
+import { DEFAULT_URL, extensionSnapshotKey, isUnpairedAnswer, normalizeUrl, permissionOrigin, SETTINGS_KEY, UnpairedError, type ExtensionSettings } from './core';
 import { ExtensionConnection, registerBridge, syncBubbleScript } from './connection';
 import { FAVICON_PROVIDER_ORIGIN } from './favicon-policy';
+import { showUnpaired } from './pairing-notice';
 
 const form = element<HTMLFormElement>('settings-form');
 const address = element<HTMLInputElement>('shelf-url');
@@ -21,7 +22,14 @@ let working = false;
 
 function notify(text: string, error = false) {
   status.textContent = text;
+  status.classList.remove('unpaired');
   status.classList.toggle('error', error);
+}
+
+/** Shows an error, or the pairing notice with a link to the panel when the server refused this browser as unpaired. */
+function notifyError(target: HTMLElement, error: unknown, fallback: (text: string) => void) {
+  if (error instanceof UnpairedError && saved) { showUnpaired(target, saved.url); target.classList.add('error'); }
+  else fallback(message(error));
 }
 
 function busy(value: boolean) {
@@ -66,6 +74,7 @@ let hostRows: HostRow[] = [];
 
 function notifyBubble(text: string, error = false) {
   bubbleStatus.textContent = text;
+  bubbleStatus.classList.remove('unpaired');
   bubbleStatus.classList.toggle('error', error);
 }
 
@@ -73,8 +82,10 @@ async function fetchHostnames(settings: ExtensionSettings): Promise<string[]> {
   const connection = new ExtensionConnection(settings);
   try {
     const response = await connection.request('/settings', { signal: AbortSignal.timeout(8000) });
+    const body: unknown = await response.json().catch(() => null);
+    if (isUnpairedAnswer(response.status, body)) throw new UnpairedError();
     if (!response.ok) throw new Error(`The server returned HTTP ${response.status}.`);
-    return parseHostnames(await response.json());
+    return parseHostnames(body);
   } finally { connection.close(); }
 }
 
@@ -163,7 +174,7 @@ async function loadBubble() {
     notifyBubble(serverHostnames.length ? '' : 'Your shelf has no saved hostnames. Add them in Shelf settings → Network.');
   } catch (error) {
     serverHostnames = [];
-    notifyBubble(`Could not read the hostname list: ${message(error)}`, true);
+    notifyError(bubbleStatus, error, text => notifyBubble(`Could not read the hostname list: ${text}`, true));
   }
   await refreshHostRows();
   renderHosts();
@@ -204,7 +215,8 @@ form.addEventListener('submit', async event => {
     try {
       // Switching servers drops old host grants, but never the new server's other hostnames:
       // the user may have allowed them for the dev server bubble. Without that list, keep everything.
-      const hostnames = await fetchHostnames(settings).catch(() => null);
+      let unpaired = false;
+      const hostnames = await fetchHostnames(settings).catch((error: unknown) => { unpaired = error instanceof UnpairedError; return null; });
       if (hostnames) {
         serverHostnames = hostnames;
         const protocol = new URL(settings.url).protocol;
@@ -213,7 +225,8 @@ form.addEventListener('submit', async event => {
         if (obsolete.length) await chrome.permissions.remove({ origins: obsolete });
       }
       await afterGrantChange();
-      notify(hostnames ? 'Saved. New tabs run here, without redirecting.'
+      if (unpaired) showUnpaired(status, settings.url);
+      else notify(hostnames ? 'Saved. New tabs run here, without redirecting.'
         : 'Saved. New tabs run here. Earlier site access was kept because your shelf’s hostname list could not be read; review it under Dev server bubble.');
     } catch {
       notify('Saved. Old site access could not be removed; review this extension’s site access in Chrome.', true);
@@ -233,8 +246,13 @@ test.addEventListener('click', async () => {
     }
     const response = await connection.request('/health', { signal: AbortSignal.timeout(8000) });
     if (!response.ok || (await response.json()).ok !== true) throw new Error(`The server returned an unexpected health response (${response.status}).`);
-    notify('Connected. Project Shelf is responding.');
-  } catch (error) { notify(message(error), true); }
+    // Health is public; the pairing status says whether this browser's requests will actually be served.
+    const auth = await connection.request('/auth/status', { signal: AbortSignal.timeout(8000) });
+    const state: unknown = await auth.json().catch(() => null);
+    const pairing = state && typeof state === 'object' ? state as { required?: unknown; paired?: unknown } : {};
+    if (isUnpairedAnswer(auth.status, state) || (auth.ok && pairing.required === true && pairing.paired !== true)) throw new UnpairedError();
+    notify(auth.ok && pairing.required === true ? 'Connected. This browser is paired with your shelf.' : 'Connected. Project Shelf is responding.');
+  } catch (error) { notifyError(status, error, text => notify(text, true)); }
   finally { connection.close(); busy(false); }
 });
 

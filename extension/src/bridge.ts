@@ -1,4 +1,4 @@
-import { BRIDGE_CHANNEL, trustedParent, validApiRequest } from './protocol';
+import { BRIDGE_CHANNEL, REFUSED_REQUEST, refusedRequestId, trustedParent, validApiRequest } from './protocol';
 
 const extensionId = (globalThis as unknown as { chrome: { runtime: { id: string } } }).chrome.runtime.id;
 const parentOrigin = `chrome-extension://${extensionId}`;
@@ -11,6 +11,11 @@ if (window.parent !== window && marker === '1') {
     const input = event.data;
     if (input?.channel === BRIDGE_CHANNEL && input.type === 'cancel' && typeof input.id === 'string') {
       pending.get(input.id)?.abort();
+      return;
+    }
+    const refused = refusedRequestId(input);
+    if (refused !== null) {
+      window.parent.postMessage({ channel: BRIDGE_CHANNEL, type: 'reply', id: refused, error: REFUSED_REQUEST }, parentOrigin);
       return;
     }
     if (!validApiRequest(input) || pending.has(input.id) || pending.size >= 32) return;
@@ -27,6 +32,7 @@ if (window.parent !== window && marker === '1') {
           headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
           credentials: 'same-origin', redirect: 'error', signal: controller.signal,
         });
+        // Every status passes through with its body: a 401 `{ code: 'unpaired' }` must reach the app as such.
         const data = await response.json().catch(() => null);
         window.parent.postMessage({ channel: BRIDGE_CHANNEL, type: 'reply', id: input.id, status: response.status, data }, parentOrigin);
       } catch {
