@@ -37,7 +37,7 @@ set +x
 export PROJECT_SHELF_MCP_TOKEN="$(bun -e 'const c = await Bun.file("/home/taytay/.t3-nightly/projects/dev-server-panel/data/panel.sqlite.mcp.json").json(); process.stdout.write(c.bearerToken)')"
 ```
 
-Start the client from that environment. A pre-existing shared OpenCode service does **not** inherit new terminal environment variables: supply the same secret through that service's existing environment/secret configuration and reconnect the MCP. Do not modify or restart unrelated global services automatically. Use OpenCode's `/mcps` interface to confirm `project-shelf` is connected and that `add`, `restart`, `stop`, `delete`, `projects_list`, `project_run`, and `project_logs` are available. Other MCP clients should use their documented HTTP server/header configuration with the same credential. No Project Shelf CLI is installed or required.
+Start the client from that environment. A pre-existing shared OpenCode service does **not** inherit new terminal environment variables: supply the same secret through that service's existing environment/secret configuration and reconnect the MCP. Do not modify or restart unrelated global services automatically. Use OpenCode's `/mcps` interface to confirm `project-shelf` is connected and that `add`, `restart`, `stop`, `delete`, `tunnel_open`, `tunnel_close`, `projects_list`, `project_run`, `project_logs`, `project_tunnel_open`, and `project_tunnel_close` are available. Other MCP clients should use their documented HTTP server/header configuration with the same credential. No Project Shelf CLI is installed or required.
 
 The endpoint is stateless: each request gets an independent MCP server/transport. No accounts, OAuth, or CLI is required. A `401` means the configured bearer credential is missing/wrong; a `403` means Host/Origin is not allowed.
 
@@ -75,9 +75,27 @@ The result includes stable `id`, `machineId`, machine name, diagnostic-only `pid
 - Home displays Agent Servers **beneath Projects in the same column**, including the browser extension. Each row links to its owning T3 thread. Open visits the preferred URL; Details and logs exposes command, worktree, PID, status, and output; Stop stops the run but keeps it listed (Start runs it again); Remove, after a confirmation, stops it, closes its tunnel, and deletes it.
 - **Leave the server running for manual user verification. Return the reachable URL to the user.** It stays until deleted or until its top-level T3 thread is settled, archived, or deleted: a check every 10 minutes then stops and fully removes it. You do not need to clean up previews when you finish; settling the thread does it. Unknown or unreadable thread state never removes a preview. Panel restart does not stop these independent user-systemd units. Machine reboot does stop them; persistent records remain inspectable and can be removed. No remote execution is implemented.
 
+## Public links (Cloudflare tunnels)
+
+When the user asks for a tunnel, a public link, a shareable URL, or access from outside the LAN/Tailscale, call MCP tool **`tunnel_open`** with `{ "id": "<preview ID>" }` on the preview and give the user the returned `url`.
+
+- **Never** run `cloudflared`, `ngrok`, `localtunnel`, `bore`, `tailscale funnel`, `ssh -R` or any other tunnel, neither inside the preview `command` nor in your shell. Project Shelf owns the only tunnel; a tunnel you start yourself is invisible to it, never closed, and bypasses its access rules. If `tunnel_open` fails, report the error to the user instead of falling back to your own tunnel.
+- The preview must be **ready** first (`ready: true` from `add`/`restart` or `shelf://agent-servers`); a stopped or unready preview is refused. The call resolves once the link works, which can take up to a minute for a new link or a newly protected one; it is not instant.
+- Result: `{ "url": "https://<three-words>-tunnel.taylan.tr", "tunnel": { "status": "running", "url", "startedAt", "allowedEmails": [...], "port" }, "server": { ...preview record, "tunnel": {...} } }`.
+- Access is decided by Project Shelf, not by you: the layered tunnel access of the preview's folder (or its main checkout, for a worktree), else the Settings default. A non-empty `allowedEmails` means visitors must sign in with a one-time PIN sent to an allowed address; empty means anyone with the link. Tell the user which applies. Never try to change access through the tunnel tools; the user sets it in Project Shelf.
+- Calling `tunnel_open` again on an open tunnel returns the same tunnel (and re-applies current access). The open tunnel also appears as `tunnel` in `shelf://agent-servers` and in every `add`, `restart` and `stop` result (`null` when closed).
+
+**URL lifetime:**
+
+- The URL is **stable** for the preview: it survives `restart`, `stop`, crashes, panel restarts and reboots. While the preview is stopped or down, the link shows Cloudflare's error page and works again once the preview runs.
+- `tunnel_close` (`{ "id": "<preview ID>" }`, returns `{ "ok": true, "server": {...} }`) removes the link at once but keeps the name reserved: **reopening gives the same URL**. Only close a tunnel when the user asks; tunnels are the user's, and `stop`/`restart` never close them.
+- An open tunnel blocks removal: `delete` refuses the preview (409) and settled-thread cleanup skips it. Only if the user asked you to remove the preview, call `tunnel_close` first, then `delete`. The user's Remove in Project Shelf closes the tunnel and deletes the preview in one step. Once a preview is deleted its name is released and a new preview gets a different URL.
+
+Registered projects work the same way through **`project_tunnel_open`** / **`project_tunnel_close`** with `{ "id": "<project ID from projects_list>" }`, returning `{ "url", "tunnel", "project" }` and `{ "project" }`. The project's development or production command must be running (`project_run`, then wait until it answers) and it needs a configured port. Use them only when the user asks for a tunnel to a registered project; for your own previews use `tunnel_open`.
+
 ## Restart
 
-Call MCP tool **`restart`** with `{ "id": "<server-generated ID>" }` when a preview must pick up configuration or dependency changes, crashed, was stopped with `stop` (by you or the user), or stopped after a machine reboot. It stops the entire owned control group if it runs, then reruns the **same** `command` in the same `cwd` on the same port, keeping the ID and URL. It returns the same shape as `add`, with a new diagnostic `pid`. Check `ready` and logs as after `add`.
+Call MCP tool **`restart`** with `{ "id": "<server-generated ID>" }` when a preview must pick up configuration or dependency changes, crashed, was stopped with `stop` (by you or the user), or stopped after a machine reboot. It stops the entire owned control group if it runs, then reruns the **same** `command` in the same `cwd` on the same port, keeping the ID and URL. It returns the same shape as `add`, with a new diagnostic `pid`. Check `ready` and logs as after `add`. An open tunnel stays open with the same URL.
 
 - If the old run cannot be stopped, nothing new is started; retry or inspect logs.
 - If another program took the port while the preview was down, the preview stays stopped with a `Restart blocked` diagnostic. Never kill the occupant: delete the preview and `add` a new one with a new `idempotencyKey`.
@@ -85,9 +103,9 @@ Call MCP tool **`restart`** with `{ "id": "<server-generated ID>" }` when a prev
 
 ## Stop and delete
 
-To stop a preview but keep it (same ID, port and URL), call MCP tool **`stop`** with `{ "id": "<server-generated ID>" }`. It stops the entire owned control group and reports `status: "stopped"` with the diagnostic `Stopped by request; start it to run again`. Nothing restarts it automatically, including panel restarts and `add` retries with the same inputs; call `restart` to run it again. A failed stop changes nothing. Repeated stop is safe. A stopped preview is still removed when its thread is settled. Do not restart a preview the user stopped unless asked.
+To stop a preview but keep it (same ID, port and URL), call MCP tool **`stop`** with `{ "id": "<server-generated ID>" }`. It stops the entire owned control group and reports `status: "stopped"` with the diagnostic `Stopped by request; start it to run again`. Nothing restarts it automatically, including panel restarts and `add` retries with the same inputs; call `restart` to run it again. A failed stop changes nothing. Repeated stop is safe. A stopped preview is still removed when its thread is settled. An open tunnel stays open. Do not restart a preview the user stopped unless asked.
 
-When the user requests cleanup or a preview is intentionally retired, call MCP tool **`delete`** with `{ "id": "<server-generated ID>" }`. It stops the entire owned systemd control group and only then removes registration. A failed stop keeps the row visible for recovery; retry rather than hiding it. Repeated delete is safe. Do not target arbitrary PIDs or systemd units.
+When the user requests cleanup or a preview is intentionally retired, call MCP tool **`delete`** with `{ "id": "<server-generated ID>" }`. It stops the entire owned systemd control group and only then removes registration. A failed stop keeps the row visible for recovery; retry rather than hiding it. Repeated delete is safe. A preview with an open tunnel is refused; see Public links above. Do not target arbitrary PIDs or systemd units.
 
 ## Installation
 
