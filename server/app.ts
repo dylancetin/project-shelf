@@ -233,6 +233,25 @@ export async function createApp(options: AppOptions) {
     return json({ project: processes.project(result) }, 201);
   }
 
+  /** Opens (or re-applies) a running project's tunnel; shared by the dashboard route and the MCP. */
+  async function openProjectTunnel(id: string) {
+    const opening = await locked(id, async () => {
+      if (closing) throw new ApiError(503, 'The server is shutting down');
+      const project = requireProject(id);
+      if (project.kind !== 'project') throw new ApiError(400, 'Services are links and cannot be tunneled');
+      const runtime = processes.runtime(id);
+      const port = tunnelPort(project);
+      if (!port) throw new ApiError(400, 'Configure a project port or an address with a port before opening a tunnel');
+      // Opening needs a running server; an open tunnel (which outlives stops) can always re-apply its port and access.
+      if (!tunnels.get(projectTunnel(id)) && (runtime.status !== 'running' || runtime.mode === 'build')) throw new ApiError(409, 'Start development or production before opening a Cloudflare tunnel');
+      const rules = tunnelRules(accessResolver().fields(project).tunnelAccess!);
+      // Wrapped so the mutation lock is released while Cloudflare connects; Delete can still run.
+      return { ready: tunnels.open(projectTunnel(id), port, rules) };
+    });
+    const tunnel = await opening.ready;
+    return { project: processes.project(requireProject(id)), tunnel };
+  }
+
   const router = new Hono<AppEnv>({
     // Preserve single trailing-slash aliases without decoding static route names
     // or normalizing encoded separators before filesystem containment checks.
@@ -273,6 +292,12 @@ export async function createApp(options: AppOptions) {
         requireProject(id);
         return processes.logs(id);
       },
+      tunnelOpen: openProjectTunnel,
+      tunnelClose: id => locked(id, async () => {
+        const project = requireProject(id);
+        await tunnels.close(projectTunnel(id));
+        return processes.project(project);
+      }),
     });
   });
   router.get('/api/agent-servers', async () => json({ servers: await agentServers.list() }));
@@ -380,24 +405,9 @@ export async function createApp(options: AppOptions) {
   });
 
   router.post('/api/projects/:id/tunnel', async c => {
-    const id = c.get('projectId');
     const input = await body(c.req.raw);
     if (Object.keys(input).length) throw new ApiError(400, 'Opening a tunnel does not accept any fields');
-    const opening = await locked(id, async () => {
-      if (closing) throw new ApiError(503, 'The server is shutting down');
-      const project = requireProject(id);
-      if (project.kind !== 'project') throw new ApiError(400, 'Services are links and cannot be tunneled');
-      const runtime = processes.runtime(id);
-      const port = tunnelPort(project);
-      if (!port) throw new ApiError(400, 'Configure a project port or an address with a port before opening a tunnel');
-      // Opening needs a running server; an open tunnel (which outlives stops) can always re-apply its port and access.
-      if (!tunnels.get(projectTunnel(id)) && (runtime.status !== 'running' || runtime.mode === 'build')) throw new ApiError(409, 'Start development or production before opening a Cloudflare tunnel');
-      const rules = tunnelRules(accessResolver().fields(project).tunnelAccess!);
-      // Wrapped so the mutation lock is released while Cloudflare connects; Delete can still run.
-      return { ready: tunnels.open(projectTunnel(id), port, rules) };
-    });
-    const tunnel = await opening.ready;
-    return json({ project: processes.project(requireProject(id)), tunnel });
+    return json(await openProjectTunnel(c.get('projectId')));
   });
 
   router.on('GET', projectRoutes, async (c, next) => {

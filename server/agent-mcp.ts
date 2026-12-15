@@ -6,6 +6,7 @@ import { StreamableHTTPTransport } from '@hono/mcp';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { LogLine, Project, RunMode } from '../shared/types';
+import type { TunnelState } from '../shared/tunnels';
 import type { AgentServers } from './agent-servers';
 import { ApiError } from './errors';
 
@@ -13,6 +14,9 @@ interface McpProjects {
   list(): Project[];
   run(id: string, mode: RunMode): Promise<Project>;
   logs(id: string): LogLine[];
+  /** The same open/close the dashboard's `/api/projects/:id/tunnel` routes run. */
+  tunnelOpen(id: string): Promise<{ project: Project; tunnel: TunnelState }>;
+  tunnelClose(id: string): Promise<Project>;
 }
 
 export function mcpCredential(dbPath: string): string {
@@ -45,13 +49,13 @@ export function authorizeMcp(request: Request, token: string, hostnames: string[
 export async function handleAgentMcp(c: Context, servers: AgentServers, projects: McpProjects) {
   // A separate stateless server AND transport per request: two clients can use
   // the same JSON-RPC request ID without sharing pending-response maps.
-  const server = new McpServer({ name: 'project-shelf-agent-servers', version: '1.4.0' });
+  const server = new McpServer({ name: 'project-shelf-agent-servers', version: '1.5.0' });
   const result = async (operation: () => Promise<unknown>) => {
     try { return { content: [{ type: 'text' as const, text: JSON.stringify(await operation(), null, 2) }] }; }
     catch (error) { return { isError: true, content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }] }; }
   };
   server.registerTool('add', {
-    description: 'Start or reuse a retained development preview on this machine, owned by your T3 Code thread. Sets PORT=5000–5999 and replaces {port} in command. Use the actual worktree cwd. Does not append arguments. Returns ID, diagnostic PID, URL, separate runtime/readiness, logs URL, and owning thread. The preview stays until deleted, or until its top-level T3 thread (a subagent\'s parent) is settled, archived or deleted: a check every 10 minutes then stops and removes it, unless the user opened a Cloudflare tunnel to it. A snoozed thread keeps its previews until the snooze wakes. Retry with the same idempotencyKey; a reused preview that was stopped stays stopped (call restart to run it). Do not launch unmanaged background processes.',
+    description: 'Start or reuse a retained development preview on this machine, owned by your T3 Code thread. Sets PORT=5000–5999 and replaces {port} in command. Use the actual worktree cwd. Does not append arguments. Returns ID, diagnostic PID, URL, separate runtime/readiness, logs URL, and owning thread. The preview stays until deleted, or until its top-level T3 thread (a subagent\'s parent) is settled, archived or deleted: a check every 10 minutes then stops and removes it, unless a Cloudflare tunnel is open on it. A snoozed thread keeps its previews until the snooze wakes. Retry with the same idempotencyKey; a reused preview that was stopped stays stopped (call restart to run it). Do not launch unmanaged background processes.',
     inputSchema: {
       name: z.string().min(1).max(200), cwd: z.string().min(1).max(4096), command: z.string().min(1).max(16000),
       threadId: z.string().min(1).max(500).describe('Required. Your T3 Code thread ID: the value of the T3CODE_THREAD_ID environment variable in your shell (run printenv T3CODE_THREAD_ID). Never guess or reuse another thread\'s ID.'),
@@ -74,6 +78,24 @@ export async function handleAgentMcp(c: Context, servers: AgentServers, projects
     description: 'Stop the entire owned agent-server unit/process tree, then remove its registration (to stop it but keep it, use stop). Only delete when asked or when this preview is no longer wanted; previews are removed automatically after their T3 thread is settled. A preview with an open Cloudflare tunnel is never removed this way or automatically: only the user removes it in Project Shelf. A failed stop retains the record. Repeated deletion is safe.',
     inputSchema: { id: z.string().uuid() },
   }, ({ id }) => result(() => servers.delete(id, 'agent')));
+  server.registerTool('tunnel_open', {
+    title: 'Open Cloudflare tunnel',
+    description: 'Give an agent preview a public HTTPS link through Project Shelf\'s Cloudflare tunnel. Use this whenever the user asks for a tunnel, public link or shareable URL; never run cloudflared, ngrok or any other tunnel yourself. The preview must be ready (running and answering HTTP on its port). Resolves once the link works, which can take up to a minute for a new or protected link; on an open tunnel it returns the existing one and re-applies the current access. Access is decided by Project Shelf: the layered tunnel access of the preview\'s folder (or the Settings default) becomes a Cloudflare Access email allow-list (one-time PIN); empty means anyone with the link. Returns { url, tunnel, server }. The URL (https://<three-words>-tunnel.taylan.tr) is stable for this preview: it survives restart, stop, crashes and panel restarts, and reopening after tunnel_close gives the same URL. While a tunnel is open, delete and automatic thread cleanup refuse to remove the preview.',
+    inputSchema: { id: z.string().uuid().describe('Agent server ID returned by add or shelf://agent-servers') },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, ({ id }) => result(async () => {
+    const tunnel = await servers.openTunnel(id);
+    return { url: tunnel.url, tunnel, server: await servers.get(id) };
+  }));
+  server.registerTool('tunnel_close', {
+    title: 'Close Cloudflare tunnel',
+    description: 'Close an agent preview\'s Cloudflare tunnel: removes its DNS record, route and Access app, so the public link stops working at once. Only close a tunnel when the user asks (tunnels are the user\'s; restart and stop keep them open). The preview keeps running and keeps its reserved name, so tunnel_open later returns the same URL. Returns { ok, server } with server.tunnel null. Closing a closed tunnel is safe.',
+    inputSchema: { id: z.string().uuid().describe('Agent server ID returned by add or shelf://agent-servers') },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  }, ({ id }) => result(async () => {
+    await servers.closeTunnel(id);
+    return { ok: true, server: await servers.get(id) };
+  }));
   server.registerTool('projects_list', {
     title: 'Projects list',
     description: 'List all registered Project Shelf projects and service links, including hidden entries, saved commands, URLs, and actual managed runtime state. Use the returned project ID with project_run or project_logs. Does not scan directories or start commands.',
@@ -95,7 +117,22 @@ export async function handleAgentMcp(c: Context, servers: AgentServers, projects
     inputSchema: { id: z.string().min(1).max(200).describe('Project ID returned by projects_list') },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, ({ id }) => result(async () => ({ logs: projects.logs(id) })));
-  server.registerResource('agent-servers', 'shelf://agent-servers', { description: 'Current previews, readiness, URLs, IDs, owning T3 threads and log access', mimeType: 'application/json' }, async uri => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(await servers.list()) }] }));
+  server.registerTool('project_tunnel_open', {
+    title: 'Open project Cloudflare tunnel',
+    description: 'Give a registered project a public HTTPS link through Project Shelf\'s Cloudflare tunnel, exactly like its tunnel switch in Project Shelf. Use only when the user asks for a tunnel to a registered project (for agent previews use tunnel_open). Its development or production command must be running (start it with project_run and wait until it answers) and it needs a configured port or an address with a port. Uses the project\'s effective tunnel access. Returns { url, tunnel, project }; the URL is stable for the project, survives stops and restarts, and is the same after reopening.',
+    inputSchema: { id: z.string().min(1).max(200).describe('Project ID returned by projects_list') },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, ({ id }) => result(async () => {
+    const { project, tunnel } = await projects.tunnelOpen(id);
+    return { url: tunnel.url, tunnel, project };
+  }));
+  server.registerTool('project_tunnel_close', {
+    title: 'Close project Cloudflare tunnel',
+    description: 'Close a registered project\'s Cloudflare tunnel. Only when the user asks. Leaves the project running; reopening gives the same URL. Returns { project } with project.runtime.tunnel null. Closing a closed tunnel is safe.',
+    inputSchema: { id: z.string().min(1).max(200).describe('Project ID returned by projects_list') },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  }, ({ id }) => result(async () => ({ project: await projects.tunnelClose(id) })));
+  server.registerResource('agent-servers', 'shelf://agent-servers', { description: 'Current previews, readiness, URLs, IDs, owning T3 threads, log access, and each open Cloudflare tunnel (tunnel: null when closed)', mimeType: 'application/json' }, async uri => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(await servers.list()) }] }));
   server.registerResource('agent-server-logs', new ResourceTemplate('shelf://agent-servers/{id}/logs', { list: undefined }), { mimeType: 'text/plain', description: 'Last 150 journal lines (up to 64 KiB)' }, async (uri, variables) => ({ contents: [{ uri: uri.href, mimeType: 'text/plain', text: await servers.logs(String(variables.id)) }] }));
   const transport = new StreamableHTTPTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);

@@ -89,7 +89,9 @@ export class AgentServers {
       thread: this.threadView(record, threads), tunnel: this.tunnels?.get(agentTunnel(record.id)) ?? null,
       tunnelAccess: access.resolveDirectory(record.cwd), owner: access.owner(record.cwd) };
   }
-  /** All previews, or only those assigned `port`. */
+  /** One preview in API shape; 404 when unknown. */
+  async get(id: string) { return this.view(this.require(id)); }
+    /** All previews, or only those assigned `port`. */
   async list(port?: number) {
     const records = this.records().filter(record => port === undefined || record.port === port).map(record => this.require(record.id));
     const threads = this.lookupThreads(records);
@@ -246,7 +248,7 @@ export class AgentServers {
       if (!row) return { ok: true }; // safe repeated deletion
       const record = this.require(id);
       if (by !== 'user' && this.tunnels?.get(agentTunnel(id))) {
-        throw new ApiError(409, `Agent preview ${id} has an open Cloudflare tunnel, so only the user can remove it in Project Shelf`);
+        throw new ApiError(409, `Agent preview ${id} has an open Cloudflare tunnel, so only the user can remove it in Project Shelf. If the user asked to remove it, close the tunnel first (MCP tunnel_close), then delete it.`);
       }
       // Close the public link first; a failure keeps everything as it was.
       await this.tunnels?.forget(agentTunnel(id));
