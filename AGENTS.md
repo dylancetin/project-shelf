@@ -56,7 +56,9 @@ The smoke script accepts a different base URL: `bun scripts/smoke.ts http://127.
 | `server/agent-servers.ts`, `server/agent-mcp.ts`, `server/t3-threads.ts` | Agent preview units, MCP tools, and read-only T3 Code thread ownership/auto-removal |
 | `embed.html`, `src/embed/**` | The framed controls page (`/embed.html?surface=bubble\|popup&url=<origin>`): bubble, per-runtime Controls/Logs panel, settings popover, popup runtime list. Talks to its host only through `shared/embed.ts`; `model.ts` holds the pure frame state and log view helpers (clear marks, filtering) |
 | `src/api.ts` | Browser API client, instance URL construction, shared UI helpers |
-| `src/App.tsx` | Dashboard, navigation, filtering, project cards, runtime polling |
+| `src/App.tsx` | Dashboard shell: routing, navigation, dialogs, project cards (composition only) |
+| `src/useShelfData.ts`, `src/shelf-filter.ts` | Project/settings polling with offline snapshot; pure Manage collection filtering, counts and sources |
+| `src/useProjectActions.ts`, `src/reorder.ts` | Launch-then-open (same tab or pop-up placeholder, aborted on unmount), edits, run commands, scans, and shelf-order saving with refresh rollback; the pure drag `reorderPlan` shared by Home and Manage |
 | `src/Launcher.tsx`, `src/launcher.css` | Compact Home destinations, grouping, keyboard search, new-tab layout |
 | `src/*Dialog.tsx`, `src/DetailsSheet.tsx` | Add/settings flows and project management |
 | `src/components.tsx`, `src/styles.css` | Reusable UI primitives and visual system |

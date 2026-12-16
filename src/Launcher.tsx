@@ -6,7 +6,6 @@ import { CSS } from '@dnd-kit/utilities';
 import type { Project, ProjectKind, RunMode } from '../shared/types';
 import type { SearchEngine } from '../shared/search';
 import { bookmarkUrl, searchBookmarks } from '../shared/browser-bookmarks';
-import { moveWithinSubset } from '../shared/ordering';
 import { api, isActive, projectUrl } from './api';
 import { projectTunnelAccess, tunnelPort } from '../shared/tunnels';
 import { TunnelControls } from './Tunnel';
@@ -17,6 +16,7 @@ import { BangSearch, useBangSearch } from './BangSearch';
 import { BrowserBookmarks } from './BrowserBookmarks';
 import { useBookmarks } from './useBookmarks';
 import { shelfItemId, type ShelfColumn, type ShelfItemDragData } from './shelf-columns';
+import { reorderPlan, type DragSnapshot } from './reorder';
 import { AgentServers, matchesAgentServer, useAgentServers } from './AgentServers';
 
 type Destination = { project: Project; url: string };
@@ -43,7 +43,7 @@ export function Launcher({ projects, loading, failed, searchRef, searchContainer
   const bookmarks = useBookmarks();
   const agentServers = useAgentServers();
   const available = useServerAvailable();
-  const dragSnapshot = useRef<{ projects: Project[]; visible: string[] } | null>(null);
+  const dragSnapshot = useRef<DragSnapshot | null>(null);
   const [query, setQuery] = useState('');
   const { bang, result: bangResult, loading: bangLoading, error: bangError, retry: retryBang } = useBangSearch(query, defaultSearchEngine);
   const [submittedBang, setSubmittedBang] = useState<string | null>(null);
@@ -91,15 +91,9 @@ export function Launcher({ projects, loading, failed, searchRef, searchContainer
   async function reorderItem(activeId: string, overId: string) {
     const snapshot = dragSnapshot.current;
     if (!snapshot || query || ordering || !available) throw new Error('Clear search and reconnect before reordering destinations.');
-    const active = snapshot.projects.find(project => project.id === activeId);
-    const over = snapshot.projects.find(project => project.id === overId);
-    if (!active || !over || active.kind !== over.kind) throw new Error('Projects and services have separate saved orders.');
-    const previousIds = snapshot.projects.filter(project => project.kind === active.kind).map(project => project.id);
-    const kindIds = new Set(previousIds);
-    const visibleIds = snapshot.visible.filter(id => kindIds.has(id));
-    const ids = moveWithinSubset(previousIds, visibleIds, activeId, overId);
-    if (!ids) throw new Error('This collection changed. Try dragging again.');
-    if (activeId !== overId) await onReorder(active.kind, ids, previousIds);
+    const plan = reorderPlan(snapshot, activeId, overId);
+    if (!plan.ok) throw new Error(plan.reason === 'kind-mismatch' ? 'Projects and services have separate saved orders.' : 'This collection changed. Try dragging again.');
+    if (activeId !== overId) await onReorder(plan.kind, plan.ids, plan.previousIds);
   }
   const shelfColumns: ShelfColumn[] = loading ? [] : columns.map(group => ({
     id: `shelf:${group.id}`, title: group.title,

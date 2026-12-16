@@ -3,7 +3,7 @@ import { SquaresFour, Play, Star, GlobeHemisphereWest, GearSix, Plus, Magnifying
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Project, ProjectKind, RunMode, Settings } from '../shared/types';
-import { api, errorMessage, isActive, projectUrl, sourceLabel, urlLabel } from './api';
+import { errorMessage, isActive, projectUrl, sourceLabel, urlLabel } from './api';
 import { Dialog, ErrorNotice, HostnameSelect, IconButton, OpenLink, ProjectAvatar, ShelfMark, Spinner, Status, Toast, type OpenProject } from './components';
 import { PairingGate } from './Pairing';
 import { AddProjectDialog } from './AddProjectDialog';
@@ -16,10 +16,10 @@ import { UpdateNotice } from './Pwa';
 import { shelfPlatform } from './platform';
 import { OrganizeDialog } from './OrganizeDialog';
 import { ProjectOrderGrid } from './ProjectOrderGrid';
-import { moveWithinSubset } from '../shared/ordering';
 import { shelfItemId, type ShelfItemDragData } from './shelf-columns';
+import { useProjectActions } from './useProjectActions';
+import { filterShelf, shelfCounts, shelfSources, type View } from './shelf-filter';
 
-type View = 'all' | 'running' | 'favorites' | 'services' | 'hidden';
 type Route = 'home' | View;
 const viewNames: Record<View, string> = { all: 'All projects', running: 'Running', favorites: 'Favorites', services: 'Services', hidden: 'Hidden' };
 
@@ -56,28 +56,18 @@ function Shelf() {
   const [source, setSource] = useState('all');
   const [sort, setSort] = useState('shelf');
   const [organizeKind, setOrganizeKind] = useState<ProjectKind | null>(null);
-  const [ordering, setOrdering] = useState(false);
-  const orderPending = useRef(false);
-  const manageDrag = useRef<{ projects: Project[]; visible: string[] } | null>(null);
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [selectedId, setSelectedId] = useState<string | null>(readProjectId);
   const [addOpen, setAddOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [searchContainer, setSearchContainer] = useState<HTMLDivElement | null>(null);
-  const [busy, setBusy] = useState<Set<string>>(new Set());
-  const [launching, setLaunching] = useState<Set<string>>(new Set());
-  const [launchError, setLaunchError] = useState<{ id: string; message: string } | null>(null);
-  const launches = useRef(new Map<string, AbortController>());
-  const sameTabLaunch = useRef<AbortController | null>(null);
-  const [scanning, setScanning] = useState(false);
   const [notice, setNotice] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const currentViewRef = useRef<HTMLAnchorElement>(null);
   const dismissToast = useCallback(() => setNotice(''), []);
 
   const load = () => { setError(''); void refresh().catch(() => {}); };
-  useEffect(() => () => { for (const controller of launches.current.values()) controller.abort(); }, []);
   useEffect(() => {
     if (management) currentViewRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [management, view, loading]);
@@ -107,123 +97,17 @@ function Shelf() {
     return () => window.removeEventListener('hashchange', navigate);
   }, []);
 
-  const upsert = useCallback((project: Project) => setProjects(current => current.some(item => item.id === project.id) ? current.map(item => item.id === project.id ? project : item) : [...current, project]), []);
-  const openProject = useCallback<OpenProject>((project, newTab) => {
-    if (unavailable) { setError('Reconnect to the server before starting a project. Saved service links can still open.'); return; }
-    if (launches.current.has(project.id)) return;
-    const destination = newTab ? window.open('about:blank', '_blank') : null;
-    if (newTab && !destination) {
-      const message = 'Allow pop-ups for Project Shelf, then try opening the project again.';
-      setError(message); setLaunchError({ id: project.id, message }); return;
-    }
-    if (destination) {
-      destination.opener = null;
-      destination.document.title = `Starting ${project.name}`;
-      destination.document.body.textContent = `Starting development for ${project.name}… This tab will open the project when it is ready.`;
-    }
-    const controller = new AbortController();
-    if (!newTab) { sameTabLaunch.current?.abort(); sameTabLaunch.current = controller; }
-    launches.current.set(project.id, controller);
-    setLaunching(current => new Set(current).add(project.id));
-    setError('');
-    setLaunchError(null);
-    void (async () => {
-      try {
-        const result = await api.launch(project.id, controller.signal);
-        if (controller.signal.aborted) return;
-        upsert(result.project);
-        const url = projectUrl(result.project);
-        if (!url) throw new Error('Configure a project address in project details before opening it.');
-        if (destination) { if (!destination.closed) destination.location.replace(url); }
-        else window.location.assign(url);
-      } catch (err) {
-        destination?.close();
-        if (!controller.signal.aborted) {
-          const message = `Could not open ${project.name}: ${errorMessage(err)}`;
-          setError(message);
-          setLaunchError({ id: project.id, message });
-        }
-      } finally {
-        launches.current.delete(project.id);
-        if (sameTabLaunch.current === controller) sameTabLaunch.current = null;
-        setLaunching(current => { const next = new Set(current); next.delete(project.id); return next; });
-      }
-    })();
-  }, [upsert, unavailable]);
-  const updateProject = useCallback(async (id: string, data: Partial<Project>) => {
-    setBusy(current => new Set(current).add(id));
-    try {
-      const result = await api.update(id, data);
-      upsert(result.project);
-      if (data.hidden !== undefined) setNotice(data.hidden ? `${result.project.name} hidden. You can show it again in Manage → Hidden.` : `${result.project.name} shown on the dashboard.`);
-      return result.project;
-    }
-    finally { setBusy(current => { const next = new Set(current); next.delete(id); return next; }); }
-  }, [upsert]);
-  const action = useCallback(async (project: Project, mode: RunMode | 'stop') => {
-    setBusy(current => new Set(current).add(project.id));
-    try {
-      const result = mode === 'stop' ? await api.stop(project.id) : await api.start(project.id, mode);
-      upsert(result.project);
-      setNotice(mode === 'stop' ? `${project.name} stopped.` : `${mode === 'build' ? 'Build' : mode === 'prod' ? 'Production' : 'Development'} started for ${project.name}.`);
-    } catch (err) { setError(errorMessage(err)); throw err; }
-    finally { setBusy(current => { const next = new Set(current); next.delete(project.id); return next; }); }
-  }, [upsert]);
+  const { upsert, busy, launching, launchError, openProject, updateProject, action, scanning, scan, ordering, reorderProjects, startManageDrag, reorderManagedItem } = useProjectActions({ unavailable, setProjects, refresh, setError, setNotice, onOrderSaved: () => setSort('shelf') });
   const patchFromCard = (project: Project, data: Partial<Project>) => {
     void updateProject(project.id, data).then(() => {
       if (data.hidden === false) searchRef.current?.focus();
     }).catch(err => setError(errorMessage(err)));
   };
-  const scan = async () => {
-    setScanning(true);
-    try {
-      const result = await api.scan();
-      await refresh();
-      setNotice(`Scan complete. ${result.added} ${result.added === 1 ? 'project' : 'projects'} added; ${result.existing} already on your shelf.`);
-      if (result.errors.length) setError(`Some folders could not be scanned: ${result.errors.join(' · ')}`);
-    } catch (err) { setError(errorMessage(err)); }
-    finally { setScanning(false); }
-  };
 
-  const reorderProjects = async (kind: ProjectKind, ids: string[], previousIds: string[]) => {
-    if (unavailable) throw new Error('Reconnect to save the project or service order.');
-    if (orderPending.current) throw new Error('Wait for the current order to save before moving another item.');
-    orderPending.current = true; setOrdering(true);
-    try {
-      const result = await api.reorder(kind, ids, previousIds);
-      setProjects(result.projects); setSort('shelf'); setNotice('Shelf order saved.');
-    } catch (error) {
-      setError(errorMessage(error));
-      await refresh().catch(() => {});
-      throw error;
-    } finally { orderPending.current = false; setOrdering(false); }
-  };
-  const reorderManagedItem = async (activeId: string, overId: string) => {
-    const snapshot = manageDrag.current;
-    const active = snapshot?.projects.find(project => project.id === activeId);
-    if (!snapshot || !active || snapshot.projects.find(project => project.id === overId)?.kind !== active.kind) return;
-    const previousIds = snapshot.projects.filter(project => project.kind === active.kind).map(project => project.id);
-    const kindIds = new Set(previousIds);
-    const ids = moveWithinSubset(previousIds, snapshot.visible.filter(id => kindIds.has(id)), activeId, overId);
-    if (!ids) { setError('This collection changed. Try dragging again.'); return; }
-    await reorderProjects(active.kind, ids, previousIds);
-  };
-
-  const dashboardProjects = useMemo(() => projects.filter(project => !project.hidden), [projects]);
-  const counts = useMemo(() => ({ all: dashboardProjects.length, running: dashboardProjects.filter(p => p.kind === 'project' && isActive(p)).length, favorites: dashboardProjects.filter(p => p.favorite).length, services: dashboardProjects.filter(p => p.kind === 'service').length, hidden: projects.length - dashboardProjects.length }), [projects, dashboardProjects]);
+  const counts = useMemo(() => shelfCounts(projects), [projects]);
   const countLabel = (key: View) => loading || (key === 'running' && unavailable) ? '–' : counts[key];
-  const sources = useMemo(() => [...new Set((view === 'hidden' ? projects.filter(project => project.hidden) : dashboardProjects).map(p => p.source))].sort((a, b) => sourceLabel(a).localeCompare(sourceLabel(b))), [projects, dashboardProjects, view]);
-  const visible = useMemo(() => {
-    const words = query.trim().toLowerCase();
-    return projects.filter(project => {
-      if (view === 'hidden' ? !project.hidden : project.hidden) return false;
-      if (view === 'running' && (project.kind !== 'project' || !isActive(project))) return false;
-      if (view === 'favorites' && !project.favorite) return false;
-      if (view === 'services' && project.kind !== 'service') return false;
-      if (source !== 'all' && project.source !== source) return false;
-      return !words || [project.name, project.description, project.directory, project.url, project.source].some(value => value.toLowerCase().includes(words));
-    }).sort((a, b) => sort === 'shelf' ? 0 : sort === 'recent' ? b.createdAt.localeCompare(a.createdAt) : sort === 'running' ? Number(isActive(b)) - Number(isActive(a)) || a.name.localeCompare(b.name) : a.name.localeCompare(b.name));
-  }, [projects, query, view, source, sort]);
+  const sources = useMemo(() => shelfSources(projects, view), [projects, view]);
+  const visible = useMemo(() => filterShelf(projects, { view, query, source, sort }), [projects, query, view, source, sort]);
   const selected = projects.find(project => project.id === selectedId);
   const closeDetails = () => {
     setSelectedId(null);
@@ -263,7 +147,7 @@ function Shelf() {
           <div className="management-order-actions"><span>Shelf order</span>{(['project', 'service'] as const).map(kind => <button key={kind} className="text-button" disabled={loading || !projects.some(project => project.kind === kind)} onClick={() => setOrganizeKind(kind)}><ArrowsDownUp size={14} />Organize {kind === 'project' ? 'projects' : 'services'}</button>)}</div>
           <div className="filter-bar"><div className="source-filters" aria-label="Filter by source"><button className={`source-filter ${source === 'all' ? 'selected' : ''}`} onClick={() => setSource('all')}>All sources</button>{sources.map(item => <button key={item} className={`source-filter ${source === item ? 'selected' : ''}`} onClick={() => setSource(item)} title={item}>{sourceLabel(item)}</button>)}</div><label className="sort-control"><span className="sr-only">Sort projects</span><select value={sort} onChange={event => setSort(event.target.value)}><option value="shelf">Shelf order</option><option value="name">Name, A–Z</option><option value="recent">Recently added</option><option value="running">Active first</option></select></label></div>
 
-          {loading ? <div className="project-grid loading-grid" aria-label="Loading projects" aria-busy="true">{Array.from({ length: 6 }, (_, index) => <div className="skeleton-card" key={index}><div className="skeleton-avatar" /><div className="skeleton-line" /><div className="skeleton-line short" /><div className="skeleton-bottom" /></div>)}</div> : visible.length ? <ProjectOrderGrid projects={visible} disabled={orderDisabled} onStart={() => { manageDrag.current = { projects, visible: visible.map(project => project.id) }; }} onMove={reorderManagedItem}><div className={`project-grid ${layout === 'list' ? 'list-layout' : ''}`}>{visible.map(project => <ProjectCard key={project.id} project={project} settings={settings} orderDisabled={orderDisabled} busy={busy.has(project.id)} launching={launching.has(project.id)} onOpen={openProject} onDetails={() => setSelectedId(project.id)} onUpdate={data => patchFromCard(project, data)} onAction={mode => { void action(project, mode).catch(() => {}); }} />)}</div></ProjectOrderGrid> : <div className="empty-state">
+          {loading ? <div className="project-grid loading-grid" aria-label="Loading projects" aria-busy="true">{Array.from({ length: 6 }, (_, index) => <div className="skeleton-card" key={index}><div className="skeleton-avatar" /><div className="skeleton-line" /><div className="skeleton-line short" /><div className="skeleton-bottom" /></div>)}</div> : visible.length ? <ProjectOrderGrid projects={visible} disabled={orderDisabled} onStart={() => startManageDrag({ projects, visible: visible.map(project => project.id) })} onMove={reorderManagedItem}><div className={`project-grid ${layout === 'list' ? 'list-layout' : ''}`}>{visible.map(project => <ProjectCard key={project.id} project={project} settings={settings} orderDisabled={orderDisabled} busy={busy.has(project.id)} launching={launching.has(project.id)} onOpen={openProject} onDetails={() => setSelectedId(project.id)} onUpdate={data => patchFromCard(project, data)} onAction={mode => { void action(project, mode).catch(() => {}); }} />)}</div></ProjectOrderGrid> : <div className="empty-state">
             <span className="empty-icon">{query || source !== 'all' ? <MagnifyingGlass size={30} /> : view === 'hidden' ? <EyeSlash size={30} /> : view === 'favorites' ? <Star size={30} /> : view === 'running' ? <Play size={30} /> : <FolderOpen size={32} weight="duotone" />}</span>
             <h3>{unavailable && view === 'running' ? 'Process status is unavailable.' : query || source !== 'all' ? 'No matching entries.' : (error || loadError) && !projects.length ? 'Your shelf is unavailable.' : view === 'hidden' ? 'No hidden entries.' : view === 'favorites' ? 'No favorites yet.' : view === 'running' ? 'No active projects.' : view === 'services' ? 'No services yet.' : 'No projects yet.'}</h3>
             <p>{unavailable && view === 'running' ? 'Reconnect to see running processes. Saved destinations are in All projects.' : query || source !== 'all' ? 'Try another name or choose a different source.' : (error || loadError) && !projects.length ? 'Check that the server is running, then try again.' : view === 'hidden' ? 'Hide an entry from its details to keep it off the dashboard without removing it.' : view === 'favorites' ? 'Star a project or service to keep it nearby.' : view === 'running' ? 'Start a development server from All projects. It will appear here while it’s active.' : view === 'services' ? 'Add a service address or import bookmarks in Settings.' : counts.hidden ? 'Your hidden entries are still available in the Hidden collection.' : 'Scan your project folders or add an existing project.'}</p>
