@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Hono } from 'hono';
-import type { RunMode, Settings } from '../shared/types';
+import type { Settings } from '../shared/types';
 import { importBookmarks } from './bookmarks';
 import { TRUSTED_PANEL_ORIGIN } from './config';
 import { ApiError, errorMessage } from './errors';
@@ -12,7 +12,9 @@ import { ProcessManager, type ProcessOptions } from './processes';
 import { scanRoots } from './scanner';
 import { openSearchDescription, searchRedirect } from './search';
 import { Store, type ProjectData } from './store';
-import { object, projectInput, settingsInput, text } from './validation';
+import {
+  bookmarksInput, duplicateInput, emptyInput, object, projectInput, reorderInput, restartInput, settingsInput, startInput,
+} from './validation';
 import { AgentServers } from './agent-servers';
 import type { AgentSupervisor } from './agent-supervisor';
 import { authorizeMcp, handleAgentMcp, mcpCredential } from './agent-mcp';
@@ -205,22 +207,15 @@ export async function createApp(options: AppOptions) {
     }
   }
 
-  async function duplicate(id: string, input: Record<string, unknown>): Promise<Response> {
-    for (const key of Object.keys(input)) {
-      if (!['name', 'directory', 'copyFiles'].includes(key)) throw new ApiError(400, `Unknown duplicate field: ${key}`);
-    }
-    const source = requireProject(id);
-    const name = text(input.name, 'name', 200, false);
-    if (typeof input.copyFiles !== 'boolean') throw new ApiError(400, 'copyFiles must be a boolean');
+  async function duplicate(source: ProjectData, value: Record<string, unknown>): Promise<Response> {
+    const input = duplicateInput(value, source.kind);
+    const name = input.name;
     let directory = source.directory;
     if (input.copyFiles) {
-      if (source.kind !== 'project') throw new ApiError(400, 'Services do not have project files to copy');
       const slug = name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^[.-]+|[.-]+$/g, '') || 'project-copy';
-      const destination = input.directory === undefined || input.directory === ''
-        ? path.join(path.dirname(source.directory), slug) : text(input.directory, 'directory', 4096, false);
-      directory = await copyProject(source.directory, destination);
+      directory = await copyProject(source.directory, input.directory ?? path.join(path.dirname(source.directory), slug));
     } else if (input.directory !== undefined) {
-      directory = text(input.directory, 'directory', 4096);
+      directory = input.directory;
     }
     const result = await projectInput({ name, directory }, store.settings(), source);
     const now = new Date().toISOString();
@@ -340,15 +335,8 @@ export async function createApp(options: AppOptions) {
     return json({ project: processes.project(project) }, 201);
   });
   router.post('/api/projects/reorder', async c => {
-    const input = await body(c.req.raw);
-    if (Object.keys(input).some(key => !['kind', 'ids', 'previousIds'].includes(key))) throw new ApiError(400, 'Unknown reorder field');
-    if (input.kind !== 'project' && input.kind !== 'service') throw new ApiError(400, 'kind must be project or service');
-    for (const key of ['ids', 'previousIds'] as const) {
-      if (!Array.isArray(input[key]) || input[key].length > 20000 || input[key].some(id => typeof id !== 'string' || !id || id.length > 200)) {
-        throw new ApiError(400, `${key} must be an array of registration IDs`);
-      }
-    }
-    store.reorder(input.kind, input.ids as string[], input.previousIds as string[]);
+    const { kind, ids, previousIds } = reorderInput(await body(c.req.raw));
+    store.reorder(kind, ids, previousIds);
     return json({ projects: projectViews() });
   });
   router.get('/api/settings', () => json({ settings: store.settings() }));
@@ -364,10 +352,8 @@ export async function createApp(options: AppOptions) {
     return json(result);
   });
   router.post('/api/bookmarks/import', async c => {
-    const input = await body(c.req.raw);
-    const html = text(input.html, 'html', MAX_BODY);
-    if (input.localOnly !== undefined && typeof input.localOnly !== 'boolean') throw new ApiError(400, 'localOnly must be a boolean');
-    return json(importBookmarks(store, html, input.localOnly !== false));
+    const { html, localOnly } = bookmarksInput(await body(c.req.raw), MAX_BODY);
+    return json(importBookmarks(store, html, localOnly));
   });
 
   const projectRoutes = ['/api/projects/:id', '/api/projects/:id/:action{start|launch|stop|restart|logs|duplicate|logos|logo|tunnel}'];
@@ -381,8 +367,7 @@ export async function createApp(options: AppOptions) {
   router.post('/api/projects/:id/launch', async c => {
     const id = c.get('projectId');
     const request = c.req.raw;
-    const input = await body(request);
-    if (Object.keys(input).length) throw new ApiError(400, 'Launch does not accept any fields');
+    emptyInput(await body(request), 'Launch does not accept any fields');
     const launched = await locked(id, async () => {
       if (closing) throw new ApiError(503, 'The server is shutting down');
       if (request.signal.aborted) throw new ApiError(408, 'Opening the project was cancelled');
@@ -405,8 +390,7 @@ export async function createApp(options: AppOptions) {
   });
 
   router.post('/api/projects/:id/tunnel', async c => {
-    const input = await body(c.req.raw);
-    if (Object.keys(input).length) throw new ApiError(400, 'Opening a tunnel does not accept any fields');
+    emptyInput(await body(c.req.raw), 'Opening a tunnel does not accept any fields');
     return json(await openProjectTunnel(c.get('projectId')));
   });
 
@@ -447,9 +431,8 @@ export async function createApp(options: AppOptions) {
     return json({ ok: true });
   });
   router.post('/api/projects/:id/start', async c => {
-    const input = await body(c.req.raw);
-    if (!['dev', 'prod', 'build'].includes(input.mode as string)) throw new ApiError(400, 'mode must be dev, prod, or build');
-    return json({ project: await processes.start(c.get('project'), input.mode as RunMode) });
+    const { mode } = startInput(await body(c.req.raw));
+    return json({ project: await processes.start(c.get('project'), mode) });
   });
   router.post('/api/projects/:id/stop', async c => {
     await processes.stop(c.get('projectId'));
@@ -458,15 +441,13 @@ export async function createApp(options: AppOptions) {
   router.post('/api/projects/:id/restart', async c => {
     const request = c.req.raw;
     const input = request.body === null && !request.headers.has('content-type') ? {} : await body(request);
-    for (const key of Object.keys(input)) if (key !== 'mode') throw new ApiError(400, `Unknown restart field: ${key}`);
-    if (input.mode !== undefined && input.mode !== 'dev' && input.mode !== 'prod') throw new ApiError(400, 'mode must be dev or prod');
-    return json({ project: await processes.restart(c.get('project'), input.mode) });
+    return json({ project: await processes.restart(c.get('project'), restartInput(input).mode) });
   });
   router.delete('/api/projects/:id/tunnel', async c => {
     await tunnels.close(projectTunnel(c.get('projectId')));
     return json({ project: processes.project(c.get('project')) });
   });
-  router.post('/api/projects/:id/duplicate', async c => duplicate(c.get('projectId'), await body(c.req.raw)));
+  router.post('/api/projects/:id/duplicate', async c => duplicate(c.get('project'), await body(c.req.raw)));
   router.on(['POST', 'PATCH', 'DELETE'], projectRoutes, () => { throw new ApiError(405, 'Method not allowed'); });
 
   router.notFound(c => {

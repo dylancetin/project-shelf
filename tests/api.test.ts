@@ -173,6 +173,12 @@ describe('API contract and persistence', () => {
     expect(service.url).toBe('https://localhost:8123/path?q=hello#fragment');
     expect(service.hostname).toBe('beelinkk');
     expect((await app.fetch(request(`/api/projects/${service.id}/start`, 'POST', { mode: 'dev' }))).status).toBe(400);
+    // A service has no directory; copying "its files" must never fall back to copying the working directory.
+    const copied = await app.fetch(request(`/api/projects/${service.id}/duplicate`, 'POST', { name: 'Copy', copyFiles: true, directory: path.join(root, 'service-copy') }));
+    expect(copied.status).toBe(400);
+    expect((await copied.json()).error).toBe('Services do not have project files to copy');
+    expect((await app.fetch(request(`/api/projects/${service.id}/duplicate`, 'POST', { name: 'Copy' }))).status).toBe(400);
+    expect(app.store.list()).toHaveLength(1);
     const imported = await app.fetch(request('/api/bookmarks/import', 'POST', { html: '<A HREF="http://10.0.0.1:9000/">Local</A><A HREF="https://example.com/">External</A>' }));
     expect(await imported.json()).toEqual({ added: 1, skipped: 1 });
   });

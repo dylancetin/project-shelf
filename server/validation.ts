@@ -1,4 +1,4 @@
-import type { Settings } from '../shared/types';
+import type { ProjectKind, RunMode, Settings } from '../shared/types';
 import { remoteLogoUrl } from '../shared/logos';
 import { isSearchEngine } from '../shared/search';
 import { MAX_TUNNEL_ALLOWED_EMAILS, TUNNEL_ACCESS_MODES, tunnelAccessRule, type TunnelAccessMode } from '../shared/tunnels';
@@ -178,4 +178,62 @@ export function settingsInput(value: unknown, previous: Settings): Settings {
   }
   if (input.tunnelAllowedEmails !== undefined) result.tunnelAllowedEmails = tunnelRulesInput(input.tunnelAllowedEmails, 'tunnelAllowedEmails');
   return result;
+}
+
+/** Body of `POST /api/projects/reorder`. Membership and staleness are checked by `Store.reorder` (409). */
+export function reorderInput(input: Record<string, unknown>): { kind: ProjectKind; ids: string[]; previousIds: string[] } {
+  if (Object.keys(input).some(key => !['kind', 'ids', 'previousIds'].includes(key))) throw new ApiError(400, 'Unknown reorder field');
+  if (input.kind !== 'project' && input.kind !== 'service') throw new ApiError(400, 'kind must be project or service');
+  for (const key of ['ids', 'previousIds'] as const) {
+    const ids = input[key];
+    if (!Array.isArray(ids) || ids.length > 20000 || ids.some(id => typeof id !== 'string' || !id || id.length > 200)) {
+      throw new ApiError(400, `${key} must be an array of registration IDs`);
+    }
+  }
+  return { kind: input.kind, ids: input.ids as string[], previousIds: input.previousIds as string[] };
+}
+
+/** Body of `POST /api/bookmarks/import`; `localOnly` defaults to true. */
+export function bookmarksInput(input: Record<string, unknown>, maxHtml: number): { html: string; localOnly: boolean } {
+  const html = text(input.html, 'html', maxHtml);
+  if (input.localOnly !== undefined && typeof input.localOnly !== 'boolean') throw new ApiError(400, 'localOnly must be a boolean');
+  return { html, localOnly: input.localOnly !== false };
+}
+
+/**
+ * Body of `POST /api/projects/:id/duplicate`. `directory` is undefined when the caller
+ * should use the default (a sibling folder named after the copy, or the source's own
+ * directory when files are not copied). Copying a service's files is refused before the
+ * directory is checked.
+ */
+export function duplicateInput(input: Record<string, unknown>, sourceKind: ProjectKind): { name: string; copyFiles: boolean; directory?: string } {
+  for (const key of Object.keys(input)) {
+    if (!['name', 'directory', 'copyFiles'].includes(key)) throw new ApiError(400, `Unknown duplicate field: ${key}`);
+  }
+  const name = text(input.name, 'name', 200, false);
+  if (typeof input.copyFiles !== 'boolean') throw new ApiError(400, 'copyFiles must be a boolean');
+  if (input.copyFiles) {
+    if (sourceKind !== 'project') throw new ApiError(400, 'Services do not have project files to copy');
+    const directory = input.directory === undefined || input.directory === '' ? undefined : text(input.directory, 'directory', 4096, false);
+    return { name, copyFiles: true, directory };
+  }
+  return { name, copyFiles: false, directory: input.directory === undefined ? undefined : text(input.directory, 'directory', 4096) };
+}
+
+/** Body of `POST /api/projects/:id/start`; unlike restart, a build-only run is allowed. */
+export function startInput(input: Record<string, unknown>): { mode: RunMode } {
+  if (!['dev', 'prod', 'build'].includes(input.mode as string)) throw new ApiError(400, 'mode must be dev, prod, or build');
+  return { mode: input.mode as RunMode };
+}
+
+/** Body of `POST /api/projects/:id/restart`; without a mode the process manager keeps the current one. */
+export function restartInput(input: Record<string, unknown>): { mode?: 'dev' | 'prod' } {
+  for (const key of Object.keys(input)) if (key !== 'mode') throw new ApiError(400, `Unknown restart field: ${key}`);
+  if (input.mode !== undefined && input.mode !== 'dev' && input.mode !== 'prod') throw new ApiError(400, 'mode must be dev or prod');
+  return { mode: input.mode };
+}
+
+/** Bodies of action routes that take no fields (launch, open tunnel). */
+export function emptyInput(input: Record<string, unknown>, message: string): void {
+  if (Object.keys(input).length) throw new ApiError(400, message);
 }
