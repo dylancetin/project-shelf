@@ -145,6 +145,39 @@ describe('persistent Cloudflare tunnels for managed projects (fake Cloudflare AP
     expect(app!.tunnels.get(`project:${item.id}`)?.error).toBeUndefined();
   });
 
+  test('Access that applies after the wait is picked up by background checks', async () => {
+    await open({ accessTimeoutMs: 200, accessRetryMs: 30, accessRetryWindowMs: 5000 });
+    const item = await running({ tunnelAccessMode: 'custom', tunnelAllowedEmails: ['me@example.com'] });
+    const probe = cf.enforced.bind(cf);
+    let checks = 0;
+    cf.enforced = () => { checks++; return false; };
+    expect((await tunnel(item.id)).status).toBe(504);
+    expect(app!.tunnels.get(`project:${item.id}`)?.error).toContain('keeps checking');
+    const before = checks;
+    await Bun.sleep(150);
+    expect(checks).toBeGreaterThan(before);
+    expect(cf.routes()[0]!.service).toBe('http_status:503');
+    cf.enforced = probe;
+    for (let i = 0; i < 100 && cf.routes()[0]!.service === 'http_status:503'; i++) await Bun.sleep(20);
+    expect(cf.routes()[0]!.service).toBe(`http://127.0.0.1:${port}`);
+    expect(app!.tunnels.get(`project:${item.id}`)).toMatchObject({ status: 'running' });
+    expect(app!.tunnels.get(`project:${item.id}`)?.error).toBeUndefined();
+  });
+
+  test('background Access checks give up after their window', async () => {
+    await open({ accessTimeoutMs: 100, accessRetryMs: 20, accessRetryWindowMs: 150 });
+    const item = await running({ tunnelAccessMode: 'custom', tunnelAllowedEmails: ['me@example.com'] });
+    let checks = 0;
+    cf.enforced = () => { checks++; return false; };
+    expect((await tunnel(item.id)).status).toBe(504);
+    for (let i = 0; i < 100 && !app!.tunnels.get(`project:${item.id}`)?.error?.includes('Apply access'); i++) await Bun.sleep(20);
+    expect(app!.tunnels.get(`project:${item.id}`)?.error).not.toContain('keeps checking');
+    const settled = checks;
+    await Bun.sleep(100);
+    expect(checks).toBe(settled);
+    expect(cf.routes()[0]!.service).toBe('http_status:503');
+  });
+
   test('access changes apply to the open tunnel in place, without changing its link', async () => {
     await open();
     const item = await running();

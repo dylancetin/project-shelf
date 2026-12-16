@@ -20,8 +20,11 @@ export interface TunnelOptions {
    * A new Access app takes several seconds to apply; until this passes the hostname answers 503.
    */
   accessProbe?: (hostname: string) => Promise<boolean>;
-  /** How long to wait for a new Access app to apply. */
+  /** How long opening waits for a new Access app to apply. */
   accessTimeoutMs?: number;
+  /** After that wait runs out, how often and for how long the panel keeps checking in the background. */
+  accessRetryMs?: number;
+  accessRetryWindowMs?: number;
   /** First delay before retrying a startup restore that could not reach Cloudflare; doubles up to `restoreRetryMaxMs`. */
   restoreRetryMs?: number;
   restoreRetryMaxMs?: number;
@@ -32,6 +35,8 @@ export interface TunnelOptions {
  * through Cloudflare's DNS-over-HTTPS and connects to the edge directly (TLS verified for the
  * hostname), so a negative answer cached by the local resolver cannot stall it.
  */
+const seconds = (ms: number) => ms >= 60000 && ms % 60000 === 0 ? `${ms / 60000} minute${ms === 60000 ? '' : 's'}` : `${Math.round(ms / 1000)} seconds`;
+
 export async function accessEnforced(hostname: string): Promise<boolean> {
   let address: string | undefined;
   try {
@@ -106,6 +111,8 @@ export class TunnelManager {
   private readonly pollMs: number;
   private readonly maxTunnels: number;
   private readonly accessTimeoutMs: number;
+  private readonly accessRetryMs: number;
+  private readonly accessRetryWindowMs: number;
   /** Resolves a key to its current port and effective access. Set by the app. */
   target: (key: string) => TunnelTarget = () => null;
 
@@ -116,6 +123,8 @@ export class TunnelManager {
     this.pollMs = options.pollMs ?? 1000;
     this.maxTunnels = options.maxTunnels ?? 25;
     this.accessTimeoutMs = options.accessTimeoutMs ?? 120000;
+    this.accessRetryMs = options.accessRetryMs ?? 20000;
+    this.accessRetryWindowMs = options.accessRetryWindowMs ?? 300000;
     store.db.exec('CREATE TABLE IF NOT EXISTS tunnels (key TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, data TEXT NOT NULL)');
     for (const row of store.db.query('SELECT key, data FROM tunnels').all() as { key: string; data: string }[]) {
       this.rows.set(row.key, { ...JSON.parse(row.data), key: row.key });
@@ -239,28 +248,61 @@ export class TunnelManager {
 
   /**
    * Waits until Cloudflare Access guards a newly protected hostname, then routes it to its port.
-   * On timeout it stays guarded (503) with an error; opening again retries.
+   * On timeout it stays guarded (503) with an error and keeps checking in the background for
+   * `accessRetryWindowMs`; opening again retries at any time.
    */
   private async release(key: string): Promise<void> {
     const row = this.rows.get(key);
     if (!row?.open || !this.guarded.has(key)) return;
-    const probe = this.options.accessProbe ?? accessEnforced;
-    const deadline = Date.now() + this.accessTimeoutMs;
-    while (!await probe(row.hostname)) {
-      if (Date.now() >= deadline) {
-        row.error = `Cloudflare Access did not start protecting ${row.hostname} within ${Math.round(this.accessTimeoutMs / 1000)} seconds, so it answers 503 for now. Apply access to check again.`;
-        this.save(row);
-        throw new ApiError(504, row.error);
-      }
-      if (!this.guarded.has(key) || !this.rows.get(key)?.open) return;
-      await Bun.sleep(Math.max(this.pollMs, 20) * 2);
+    const result = await this.awaitAccess(key, this.accessTimeoutMs, Math.max(this.pollMs, 20) * 2);
+    if (result === 'enforced') return this.unguard(key);
+    if (result === 'gone') return;
+    const retry = this.accessRetryWindowMs > 0;
+    row.error = `Cloudflare Access did not start protecting ${row.hostname} within ${seconds(this.accessTimeoutMs)}, so it answers 503 for now. ${retry ? `Project Shelf keeps checking every ${seconds(this.accessRetryMs)} for ${seconds(this.accessRetryWindowMs)}; apply access to check again after that.` : 'Apply access to check again.'}`;
+    this.save(row);
+    if (retry) this.retryAccessLater(key);
+    throw new ApiError(504, row.error);
+  }
+
+  /** Polls the Access probe until it passes, the key stops being guarded, or `timeoutMs` passes. */
+  private async awaitAccess(key: string, timeoutMs: number, intervalMs: number): Promise<'enforced' | 'gone' | 'timeout'> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const row = this.rows.get(key);
+      if (this.closed || !row?.open || !this.guarded.has(key)) return 'gone';
+      if (await (this.options.accessProbe ?? accessEnforced)(row.hostname)) return 'enforced';
+      if (Date.now() >= deadline) return 'timeout';
+      // Unref'd: a pending background check must not hold up panel shutdown.
+      await new Promise(resolve => setTimeout(resolve, Math.min(intervalMs, Math.max(deadline - Date.now(), 0))).unref());
     }
+  }
+
+  /** Routes a guarded hostname to its port once Access applies. */
+  private async unguard(key: string): Promise<void> {
     await this.serial(async () => {
       if (!this.guarded.delete(key) || !this.rows.get(key)?.open) return;
       await this.routes();
       const current = this.rows.get(key)!;
       if (current.error?.startsWith('Cloudflare Access did not start')) { delete current.error; this.save(current); }
     });
+  }
+
+  /** Background checks after `release` timed out, so a slow Access app recovers without a manual retry. */
+  private accessRetries = new Set<string>();
+  private retryAccessLater(key: string) {
+    if (this.accessRetries.has(key)) return;
+    this.accessRetries.add(key);
+    void this.awaitAccess(key, this.accessRetryWindowMs, this.accessRetryMs)
+      .then(async result => {
+        if (result === 'enforced') return this.unguard(key);
+        const row = this.rows.get(key);
+        if (result === 'timeout' && row?.open && this.guarded.has(key)) {
+          row.error = `Cloudflare Access did not start protecting ${row.hostname} within ${seconds(this.accessTimeoutMs + this.accessRetryWindowMs)}, so it answers 503. Apply access to check again.`;
+          this.save(row);
+        }
+      })
+      .catch(error => console.warn(`Tunnel ${key} stays guarded: ${errorMessage(error)}`))
+      .finally(() => this.accessRetries.delete(key));
   }
   /** `release` in the background, for changes that should not wait for Cloudflare Access. */
   private releasing = new Set<string>();

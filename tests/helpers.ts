@@ -78,7 +78,7 @@ export class FakeCloudflare {
   }
   /** Options for createApp: real TunnelManager, fake Cloudflare. */
   options(extra: Record<string, unknown> = {}) {
-    return { cloudflare: this.config, connector: this.connector, readyTimeoutMs: 1500, pollMs: 20, accessProbe: async (hostname: string) => this.enforced(hostname), ...extra };
+    return { cloudflare: this.config, connector: this.connector, readyTimeoutMs: 1500, pollMs: 20, accessRetryMs: 20, accessRetryWindowMs: 0, accessProbe: async (hostname: string) => this.enforced(hostname), ...extra };
   }
   /** The single route list of the panel's tunnel, without the 404 catch-all. */
   routes() {
