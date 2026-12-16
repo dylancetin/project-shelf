@@ -1,13 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from '../../src/App';
-import { PwaProvider } from '../../src/Pwa';
-import { configurePlatform } from '../../src/platform';
+import { mountShelfApp } from '../../src/index';
 import { chrome, message, readSettings } from './browser';
 import { extensionSnapshotKey } from './core';
 import { ExtensionConnection, syncBubbleScript } from './connection';
 import { browserBookmarks } from './bookmarks';
-import '../../src/styles.css';
 import './newtab.css';
 
 function Setup({ error }: { error?: string }) {
@@ -22,11 +19,10 @@ async function start() {
     if (!settings) { root.render(<Setup />); return; }
     void syncBubbleScript().catch(() => undefined);
     const connection = new ExtensionConnection(settings);
-    configurePlatform({ request: connection.request, apiAsset: connection.asset,
-      snapshotKey: extensionSnapshotKey(settings.url), openExtensionSettings: () => chrome.runtime.openOptionsPage(), bookmarks: browserBookmarks() });
     // No location navigation or autofocus. The browser owns the new-tab omnibox
     // focus; rendering and background refresh must never steal it.
-    root.render(<React.StrictMode><PwaProvider><App /></PwaProvider></React.StrictMode>);
+    mountShelfApp(root, { request: connection.request, apiAsset: connection.asset,
+      snapshotKey: extensionSnapshotKey(settings.url), openExtensionSettings: () => chrome.runtime.openOptionsPage(), bookmarks: browserBookmarks() });
   } catch (error) { root.render(<Setup error={message(error)} />); }
 }
 void start();
