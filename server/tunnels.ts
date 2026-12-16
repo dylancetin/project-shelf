@@ -5,6 +5,7 @@ import { ApiError, errorMessage } from './errors';
 import type { Store } from './store';
 import type { TunnelConnector } from './tunnel-connector';
 import { tunnelName } from './tunnel-names';
+import type { TunnelRow, TunnelStore } from './tunnel-store';
 
 export interface TunnelOptions {
   /** Cloudflare account settings; without them tunnels are unavailable (503). */
@@ -63,21 +64,6 @@ export async function accessEnforced(hostname: string): Promise<boolean> {
 /** What a tunnel key points at right now; null when its project or preview is gone. */
 export type TunnelTarget = { port: number | null; rules: string[] } | null;
 
-interface TunnelRow {
-  key: string;
-  /** Three words, reserved for this key for as long as its registration exists. */
-  name: string;
-  hostname: string;
-  open: boolean;
-  port: number | null;
-  /** Access rules currently applied in Cloudflare (empty: public). */
-  allowedEmails: string[];
-  accessAppId: string | null;
-  dnsRecordId: string | null;
-  startedAt: string | null;
-  error?: string;
-}
-
 export const projectTunnel = (id: string) => `project:${id}`;
 export const agentTunnel = (id: string) => `agent:${id}`;
 const sameRules = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every(rule => b.includes(rule));
@@ -115,6 +101,7 @@ export class TunnelManager {
   private readonly accessRetryWindowMs: number;
   /** Resolves a key to its current port and effective access. Set by the app. */
   target: (key: string) => TunnelTarget = () => null;
+  private readonly persisted: TunnelStore;
 
   constructor(private store: Store, private options: TunnelOptions = {}) {
     this.api = options.cloudflare ? new CloudflareApi(options.cloudflare) : null;
@@ -125,10 +112,8 @@ export class TunnelManager {
     this.accessTimeoutMs = options.accessTimeoutMs ?? 120000;
     this.accessRetryMs = options.accessRetryMs ?? 20000;
     this.accessRetryWindowMs = options.accessRetryWindowMs ?? 300000;
-    store.db.exec('CREATE TABLE IF NOT EXISTS tunnels (key TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, data TEXT NOT NULL)');
-    for (const row of store.db.query('SELECT key, data FROM tunnels').all() as { key: string; data: string }[]) {
-      this.rows.set(row.key, { ...JSON.parse(row.data), key: row.key });
-    }
+    this.persisted = store.tunnelStore;
+    for (const row of this.persisted.load()) this.rows.set(row.key, row);
   }
 
   get configured() { return this.api !== null; }
@@ -146,12 +131,11 @@ export class TunnelManager {
   openKeys(): string[] { return [...this.rows.values()].filter(row => row.open).map(row => row.key); }
 
   private save(row: TunnelRow) {
-    const { key, ...data } = row;
-    this.store.db.query('INSERT INTO tunnels (key, name, data) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET name = excluded.name, data = excluded.data').run(key, row.name, JSON.stringify(data));
-    this.rows.set(key, row);
+    this.persisted.save(row);
+    this.rows.set(row.key, row);
   }
   private remove(key: string) {
-    this.store.db.query('DELETE FROM tunnels WHERE key = ?').run(key);
+    this.persisted.remove(key);
     this.rows.delete(key);
   }
 

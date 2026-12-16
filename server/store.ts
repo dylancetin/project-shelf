@@ -6,8 +6,10 @@ import { DEFAULT_HOSTNAMES } from '../shared/hostnames';
 import { sameMembers } from '../shared/ordering';
 import { DEFAULT_SEARCH_ENGINE, isSearchEngine } from '../shared/search';
 import { DEFAULT_HOSTNAME, DEFAULT_ROOTS } from './config';
+import { AgentServerStore } from './agent-server-store';
 import { ApiError } from './errors';
 import { storedMode } from './tunnel-access';
+import { TunnelStore } from './tunnel-store';
 
 /** A stored registration: no runtime state and none of the server-computed tunnel access fields. */
 export type ProjectData = Omit<Project, 'runtime' | 'tunnelAccess' | 'tunnelAccessInherited' | 'tunnelAccessPeers'>;
@@ -58,9 +60,16 @@ export function readSettings(preferences: Preferences): Settings | null {
   return { ...settings, defaultSearchEngine: isSearchEngine(settings.defaultSearchEngine) ? settings.defaultSearchEngine : DEFAULT_SEARCH_ENGINE, tunnelAllowedEmails };
 }
 
+/**
+ * Owns the panel database: opens it, keeps the `projects` table and preferences, and hands out the
+ * repositories that own the other tables. Each repository is created (and creates its tables) on
+ * first use, by the service that needs it.
+ */
 export class Store {
-  readonly db: Database;
+  private readonly db: Database;
   private readonly preferences: Preferences;
+  private tunnelRows?: TunnelStore;
+  private agentServerRows?: AgentServerStore;
 
   constructor(filename: string, initialSettings: Partial<Settings> = {}) {
     if (filename !== ':memory:') mkdirSync(path.dirname(path.resolve(filename)), { recursive: true });
@@ -85,6 +94,18 @@ export class Store {
       } satisfies Settings);
     }
   }
+
+  /**
+   * The open SQLite handle, for the composition root to give DeviceAuth (which owns its tables) and
+   * for tests that seed legacy rows. Every other table is reached through Store or its repositories.
+   */
+  get database(): Database { return this.db; }
+
+  /** The `tunnels` table, for TunnelManager. */
+  get tunnelStore(): TunnelStore { return this.tunnelRows ??= new TunnelStore(this.db); }
+
+  /** The `agent_servers` and `agent_server_requests` tables, for AgentServers. */
+  get agentServerStore(): AgentServerStore { return this.agentServerRows ??= new AgentServerStore(this.db); }
 
   list(): ProjectData[] {
     const projects = (this.db.query('SELECT data FROM projects ORDER BY rowid').all() as { data: string }[])

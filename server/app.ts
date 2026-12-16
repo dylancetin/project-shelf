@@ -121,7 +121,7 @@ async function body(request: Request): Promise<Record<string, unknown>> {
 
 export async function createApp(options: AppOptions) {
   const store = new Store(options.dbPath, options.initialSettings);
-  const auth = new DeviceAuth(store.db, options.authOptions);
+  const auth = new DeviceAuth(store.database, options.authOptions);
   const tunnels = new TunnelManager(store, options.tunnelOptions);
   // Layered tunnel access is computed from every registration and the Settings default.
   const accessResolver = (projects = store.list()) => new TunnelAccessResolver(projects, store.settings().tunnelAllowedEmails ?? []);

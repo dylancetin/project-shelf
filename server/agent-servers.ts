@@ -3,6 +3,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import type { AddAgentServer, AgentServer, AgentServerRecord, AgentServerThread } from '../shared/agent-servers';
+import type { AgentServerStore } from './agent-server-store';
 import { ApiError, errorMessage } from './errors';
 import type { Store } from './store';
 import { SystemdAgentSupervisor, type AgentSupervisor } from './agent-supervisor';
@@ -22,17 +23,16 @@ let allocation: Promise<unknown> = Promise.resolve();
 
 export class AgentServers {
   readonly machine: { id: string; name: string };
+  private readonly persisted: AgentServerStore;
   constructor(private store: Store, private supervisor: AgentSupervisor = new SystemdAgentSupervisor(), private threads: T3Threads = new T3StateThreads(), private tunnels?: TunnelManager,
     private access: () => TunnelAccessResolver = () => new TunnelAccessResolver(store.list(), store.settings().tunnelAllowedEmails ?? [])) {
-    store.db.exec(`CREATE TABLE IF NOT EXISTS agent_servers (
-      id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, port INTEGER UNIQUE NOT NULL, data TEXT NOT NULL
-    ); CREATE TABLE IF NOT EXISTS agent_server_requests (request_key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);`);
+    this.persisted = store.agentServerStore;
     this.machine = store.getValue('agentMachine') ?? { id: crypto.randomUUID(), name: hostname() };
     store.setValue('agentMachine', this.machine);
   }
 
   private records(): AgentServerRecord[] {
-    return (this.store.db.query('SELECT data FROM agent_servers ORDER BY rowid').all() as { data: string }[]).map(row => JSON.parse(row.data));
+    return this.persisted.records();
   }
   private require(id: string) {
     const record = this.records().find(row => row.id === id);
@@ -46,7 +46,7 @@ export class AgentServers {
     return pending;
   }
   private save(record: AgentServerRecord) {
-    this.store.db.query('UPDATE agent_servers SET data = ? WHERE id = ?').run(JSON.stringify(record), record.id);
+    this.persisted.save(record);
   }
   // Briefly wait for an owned listener so callers get a meaningful first status.
   private async settle(record: AgentServerRecord) {
@@ -123,7 +123,7 @@ export class AgentServers {
     const fingerprint = createHash('sha256').update(JSON.stringify([input.name.trim(), cwd, input.command, threadId])).digest('hex');
     const key = input.idempotencyKey ? `explicit:${input.idempotencyKey}` : `implicit:${fingerprint}`;
     return this.locked(async () => {
-      const prior = this.store.db.query('SELECT fingerprint, deleted FROM agent_server_requests WHERE request_key = ?').get(key) as { fingerprint: string; deleted: number } | null;
+      const prior = this.persisted.request(key);
       if (prior && prior.fingerprint !== fingerprint) throw new ApiError(409, 'Idempotency key was already used with different inputs');
       if (prior?.deleted) throw new ApiError(409, 'This request was deleted. Use a new idempotencyKey to explicitly create another server.');
       const existing = this.records().find(row => row.requestKey === key);
@@ -138,12 +138,7 @@ export class AgentServers {
         try { reservation = Bun.listen({ hostname: '::', port, socket: { data() {} } }); } catch { continue; }
         const id = crypto.randomUUID();
         const record: AgentServerRecord = { id, machineId: this.machine.id, name: input.name.trim(), cwd, command: input.command, port, unit: `project-shelf-agent-${id}.service`, createdAt: new Date().toISOString(), requestKey: key, threadId };
-        try {
-          this.store.db.transaction(() => {
-            this.store.db.query('INSERT INTO agent_servers VALUES (?, ?, ?, ?)').run(id, key, port, JSON.stringify(record));
-            this.store.db.query('INSERT INTO agent_server_requests VALUES (?, ?, 0)').run(key, fingerprint);
-          })();
-        } catch (error) { reservation.stop(true); throw error; }
+        try { this.persisted.insert(record, fingerprint); } catch (error) { reservation.stop(true); throw error; }
         reservation.stop(true);
         // Persist BEFORE starting. A crash leaves an inspectable record; retries
         // never launch duplicate units. A launch failure remains visible too.
@@ -253,10 +248,7 @@ export class AgentServers {
       // Close the public link first; a failure keeps everything as it was.
       await this.tunnels?.forget(agentTunnel(id));
       await this.supervisor.stop(record); // failure must retain the registration
-      this.store.db.transaction(() => {
-        this.store.db.query('UPDATE agent_server_requests SET deleted = 1 WHERE request_key = ?').run(record.requestKey);
-        this.store.db.query('DELETE FROM agent_servers WHERE id = ?').run(id);
-      })();
+      this.persisted.remove(record);
       return { ok: true };
     });
   }

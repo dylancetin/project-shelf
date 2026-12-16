@@ -134,7 +134,7 @@ describe('API contract and persistence', () => {
 
   test('registrations saved before visibility support remain visible without losing metadata', async () => {
     const { hidden: _, ...legacy } = project(path.join(root, 'source'), { name: 'Legacy edit', favorite: true, url: 'http://localhost:6100/' });
-    app.store.db.query('INSERT INTO projects (id, directory, url, kind, data) VALUES (?, ?, ?, ?, ?)')
+    app.store.database.query('INSERT INTO projects (id, directory, url, kind, data) VALUES (?, ?, ?, ?, ?)')
       .run(legacy.id, legacy.directory, legacy.url, legacy.kind, JSON.stringify(legacy));
     expect(app.store.get(legacy.id)).toMatchObject({ ...legacy, hidden: false });
     expect(app.store.byDirectory(legacy.directory)?.hidden).toBe(false);

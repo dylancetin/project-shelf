@@ -202,7 +202,7 @@ describe('layered tunnel access through the API', () => {
     });
     expect(response.status).toBe(200);
     expect((await response.json()).project).toMatchObject({ name: 'Echoed', tunnelAccess: { source: 'none', allowedEmails: [] }, tunnelAccessPeers: [] });
-    const row = app.store.db.query('SELECT data FROM projects WHERE id = ?').get(item.id) as { data: string };
+    const row = app.store.database.query('SELECT data FROM projects WHERE id = ?').get(item.id) as { data: string };
     expect(Object.keys(JSON.parse(row.data))).not.toContain('tunnelAccess');
     expect(Object.keys(JSON.parse(row.data))).not.toContain('tunnelAccessPeers');
     // Other read-only fields are still refused.
@@ -216,12 +216,12 @@ describe('layered tunnel access through the API', () => {
     const older = { ...bare } as Record<string, unknown>;
     delete older.hidden;
     for (const data of [legacy, older]) {
-      app.store.db.query('INSERT INTO projects (id, directory, url, kind, data) VALUES (?, ?, ?, ?, ?)').run(data.id as string, data.directory as string, '', 'project', JSON.stringify(data));
+      app.store.database.query('INSERT INTO projects (id, directory, url, kind, data) VALUES (?, ?, ?, ?, ?)').run(data.id as string, data.directory as string, '', 'project', JSON.stringify(data));
     }
     expect(await get(listed.id)).toMatchObject({ tunnelAccessMode: 'custom', tunnelAllowedEmails: ['old@example.com'], tunnelAccess: { source: 'own' } });
     expect(await get(bare.id)).toMatchObject({ tunnelAccessMode: 'inherit', tunnelAllowedEmails: [], hidden: false,
       tunnelAccess: { source: 'project', from: [{ id: listed.id, name: 'Listed' }], allowedEmails: ['old@example.com'] } });
-    const raw = app.store.db.query('SELECT data FROM projects WHERE id = ?').get(listed.id) as { data: string };
+    const raw = app.store.database.query('SELECT data FROM projects WHERE id = ?').get(listed.id) as { data: string };
     expect(JSON.parse(raw.data).tunnelAccessMode).toBeUndefined();
   });
 

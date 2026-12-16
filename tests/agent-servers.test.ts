@@ -304,7 +304,7 @@ describe('agent preview records', () => {
       const vanishing = await add('vanishing preview', 'vanishing');
       const legacy = await add('legacy preview', 'legacy');
       // Records created before thread ownership have no threadId.
-      store.db.query(`UPDATE agent_servers SET data = json_remove(data, '$.threadId') WHERE id = ?`).run(legacy.id);
+      store.database.query(`UPDATE agent_servers SET data = json_remove(data, '$.threadId') WHERE id = ?`).run(legacy.id);
       t3.thread('legacy', { settled: true });
       expect((await servers.removeSettled()).removed).toEqual([]);
       // Settling the subagent's own thread does not matter while its parent is in use.

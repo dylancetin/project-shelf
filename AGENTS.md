@@ -36,7 +36,8 @@ The smoke script accepts a different base URL: `bun scripts/smoke.ts http://127.
 | `server/index.ts` | Server entry point, startup, signal handling |
 | `server/config.ts` | Installation constants, defined once and free of import side effects: checkout root, `panelDbPath()`, default port/bind host, `DEFAULT_ROOTS`, fallback `DEFAULT_HOSTNAME` (`DEFAULT_HOSTNAMES[0]`), the trusted TLS proxy origin and the MCP's allowed hostnames |
 | `server/app.ts` | Hono routes/middleware, bootstrap, request coordination, confined static serving |
-| `server/store.ts` | SQLite storage and settings defaults; the only owner of the `preferences` table (`Preferences`, read-only `readSettings`, also used by `DeviceAuth` and `bun run pair`) |
+| `server/store.ts` | Opens the SQLite database; owns the `projects` table, settings defaults and the `preferences` table (`Preferences`, read-only `readSettings`, also used by `DeviceAuth` and `bun run pair`), and hands out the table repositories (`tunnelStore`, `agentServerStore`). Its raw handle (`database`) is only for `DeviceAuth` in `createApp` and tests seeding legacy rows |
+| `server/tunnel-store.ts`, `server/agent-server-store.ts` | Repositories, the only SQL for the `tunnels` table and for `agent_servers` + `agent_server_requests` (insert-with-request and delete-marking transactions); `TunnelManager` and `AgentServers` contain no SQL |
 | `server/processes.ts` | Process groups, lifecycle state, log buffers, shutdown |
 | `server/launch.ts` | Local HTTP readiness checks before project navigation |
 | `server/tunnels.ts`, `server/cloudflare.ts`, `server/tunnel-connector.ts`, `server/tunnel-names.ts`, `shared/tunnels.ts`, `src/Tunnel.tsx` | Persistent Cloudflare tunnels: one remotely managed named tunnel, a stable three-word hostname per project/preview (`{name}-tunnel.taylan.tr`), DNS and Access apps through the API, SQLite state reconciled at startup, `cloudflared` as its own systemd user unit |
