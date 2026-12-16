@@ -253,6 +253,31 @@ export class AgentServers {
     });
   }
 
+  /**
+   * Run `removeSettled` every `intervalMs` and log each outcome. Never overlaps: a slow stop
+   * delays the next check instead of racing it. The returned stop handle clears the timer and
+   * returns the check still in flight, if any, so shutdown can wait for it.
+   */
+  startSettledCleanup(intervalMs: number, closing: () => boolean): () => Promise<void> | null {
+    let threadCheck: Promise<void> | null = null;
+    const removeSettledAgentServers = async () => {
+      try {
+        const { removed, failed } = await this.removeSettled();
+        for (const item of removed) console.log(`Removed agent preview "${item.name}" (${item.id}): T3 thread ${item.threadId} is ${item.status}`);
+        for (const item of failed) console.error(`Could not remove agent preview "${item.name}" (${item.id}) for ${item.status} T3 thread ${item.threadId}; retrying at the next check: ${item.error}`);
+      } catch (error) { console.error(`Skipped T3 thread check for agent previews: ${errorMessage(error)}`); }
+    };
+    const threadTimer = setInterval(() => {
+      if (closing() || threadCheck) return;
+      threadCheck = removeSettledAgentServers().finally(() => { threadCheck = null; });
+    }, intervalMs);
+    threadTimer.unref();
+    return () => {
+      clearInterval(threadTimer);
+      return threadCheck;
+    };
+  }
+
   // Fully delete previews whose top-level T3 thread is settled, archived or
   // deleted. Snoozed threads (even settled ones), missing threads, unreadable T3 state, records without a thread
   // and previews with an open Cloudflare tunnel are left alone. A failed stop keeps the record for the next check.

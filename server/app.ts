@@ -1,10 +1,9 @@
-import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Hono } from 'hono';
 import type { Settings } from '../shared/types';
 import { importBookmarks } from './bookmarks';
 import { TRUSTED_PANEL_ORIGIN } from './config';
-import { ApiError, errorMessage } from './errors';
+import { ApiError } from './errors';
 import { findLogos, serveLogo } from './logos';
 import type { LaunchOptions } from './launch';
 import { confinedFile } from './paths';
@@ -17,6 +16,7 @@ import {
   bookmarksInput, emptyInput, object, reorderInput, restartInput, settingsInput, startInput,
 } from './validation';
 import { AgentServers } from './agent-servers';
+import { bootstrapShelf } from './bootstrap';
 import type { AgentSupervisor } from './agent-supervisor';
 import { authorizeMcp, handleAgentMcp, mcpCredential } from './agent-mcp';
 import type { T3Threads } from './t3-threads';
@@ -139,20 +139,7 @@ export async function createApp(options: AppOptions) {
   const agentToken = mcpCredential(options.dbPath);
   let scanning: ReturnType<typeof scanRoots> | null = null;
   let closePromise: Promise<void> | null = null;
-  let threadCheck: Promise<void> | null = null;
-  async function removeSettledAgentServers() {
-    try {
-      const { removed, failed } = await agentServers.removeSettled();
-      for (const item of removed) console.log(`Removed agent preview "${item.name}" (${item.id}): T3 thread ${item.threadId} is ${item.status}`);
-      for (const item of failed) console.error(`Could not remove agent preview "${item.name}" (${item.id}) for ${item.status} T3 thread ${item.threadId}; retrying at the next check: ${item.error}`);
-    } catch (error) { console.error(`Skipped T3 thread check for agent previews: ${errorMessage(error)}`); }
-  }
-  // Never overlaps: a slow stop delays the next check instead of racing it.
-  const threadTimer = options.agentThreadCheckMs ? setInterval(() => {
-    if (closing || threadCheck) return;
-    threadCheck = removeSettledAgentServers().finally(() => { threadCheck = null; });
-  }, options.agentThreadCheckMs) : null;
-  threadTimer?.unref();
+  const stopSettledCleanup = options.agentThreadCheckMs ? agentServers.startSettledCleanup(options.agentThreadCheckMs, () => closing) : null;
   const requests = new Set<Promise<Response>>();
 
   function scan() {
@@ -160,20 +147,9 @@ export async function createApp(options: AppOptions) {
     return scanning;
   }
 
-  if (options.bootstrap !== false && !store.getValue('bootstrapComplete')) {
+  if (options.bootstrap !== false) {
     try {
-      await scan();
-      if (options.bookmarksPath) {
-        try {
-          const info = await stat(options.bookmarksPath);
-          if (info.isFile() && info.size <= MAX_BODY) {
-            importBookmarks(store, await readFile(options.bookmarksPath, 'utf8'));
-          }
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`Bookmark seed skipped: ${errorMessage(error)}`);
-        }
-      }
-      store.setValue('bootstrapComplete', new Date().toISOString());
+      await bootstrapShelf(store, { scan, bookmarksPath: options.bookmarksPath, maxBookmarkBytes: MAX_BODY });
     } catch (error) {
       store.close();
       throw error;
@@ -337,8 +313,8 @@ export async function createApp(options: AppOptions) {
     if (!closePromise) {
       closing = true;
       closePromise = (async () => {
-        if (threadTimer) clearInterval(threadTimer);
-        await Promise.allSettled([...requests, threadCheck]);
+        const settledCheck = stopSettledCleanup?.();
+        await Promise.allSettled([...requests, settledCheck]);
         await processes.close();
         // Open tunnels and their connector outlive the panel; only finish pending Cloudflare work.
         await tunnels.shutdown();
