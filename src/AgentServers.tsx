@@ -7,6 +7,7 @@ import { IconButton, Spinner } from './components';
 import { tunnelAccessStale } from '../shared/tunnels';
 import { staleWords, TunnelAccessLine, TunnelButtons, useTunnelActions, type TunnelActions } from './Tunnel';
 import { agentEntries } from '../shared/logs';
+import { matchesWords } from './shelf-filter';
 
 export function useAgentServers() {
   const available = useServerAvailable();
@@ -30,8 +31,7 @@ export function useAgentServers() {
 }
 
 export function matchesAgentServer(server: AgentServer, query: string) {
-  const text = `${server.name} ${server.cwd} ${server.url} ${server.thread?.title ?? ''}`.toLowerCase();
-  return query.trim().toLowerCase().split(/\s+/).every(word => text.includes(word));
+  return matchesWords([server.name, server.cwd, server.url, server.thread?.title ?? ''], query);
 }
 
 export function AgentServers({ state, query }: { state: ReturnType<typeof useAgentServers>; query: string }) {

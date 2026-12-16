@@ -62,7 +62,7 @@ The smoke script accepts a different base URL: `bun scripts/smoke.ts http://127.
 | `src/project-labels.ts`, `src/project-links.tsx` | Dashboard-only display labels (`urlLabel`, `sourceLabel`) and project link widgets (`ProjectLink`, `OpenLink`, `HostnameSelect`, `OpenProject`) that read the connection context; kept out of the embed kit files |
 | `src/App.tsx` | Dashboard shell: hash routing, navigation drawer, topbar, banners, dialogs, and the Manage filter/layout state (composition only) |
 | `src/ManageView.tsx` | The Manage screen: page heading, collection tabs, toolbar, source/sort filters, the sortable project card grid (`ProjectCard`), empty states and footer; state lives in the shell and arrives as props |
-| `src/useShelfData.ts`, `src/shelf-filter.ts` | Project/settings polling with offline snapshot; pure Manage collection filtering, counts and sources |
+| `src/useShelfData.ts`, `src/shelf-filter.ts` | Project/settings polling with offline snapshot; pure Manage collection filtering, counts and sources, and Home grouping (`launcherGroups`) with the word-AND matcher (`matchesWords`) Home and Agent previews share (Manage keeps its whole-query substring rule) |
 | `src/useProjectActions.ts`, `src/reorder.ts` | Launch-then-open (same tab or pop-up placeholder, aborted on unmount), edits, run commands, scans, and shelf-order saving with refresh rollback; the pure drag `reorderPlan` shared by Home and Manage |
 | `src/Launcher.tsx`, `src/launcher.css` | Compact Home destinations, grouping, keyboard search, new-tab layout |
 | `src/*Dialog.tsx`, `src/DetailsSheet.tsx` | Add/settings flows and project management |

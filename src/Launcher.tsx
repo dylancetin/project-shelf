@@ -19,8 +19,8 @@ import { useBookmarks } from './useBookmarks';
 import { shelfItemId, type ShelfColumn, type ShelfItemDragData } from './shelf-columns';
 import { reorderPlan, type DragSnapshot } from './reorder';
 import { AgentServers, matchesAgentServer, useAgentServers } from './AgentServers';
+import { launcherGroups, type Destination } from './shelf-filter';
 
-type Destination = { project: Project; url: string };
 type Layout = 'compact' | 'grid';
 const layoutKey = 'project-shelf.home-layout';
 
@@ -65,18 +65,7 @@ export function Launcher({ projects, loading, failed, searchRef, searchContainer
     .filter(project => !project.hidden)
     .map(project => ({ project, url: projectUrl(project) }))
     .filter(destination => destination.url), [projects]);
-  const groups = useMemo(() => {
-    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = destinations.filter(({ project, url }) => {
-      const searchable = [project.name, project.description, project.directory, project.source, url].join(' ').toLowerCase();
-      return words.every(word => searchable.includes(word));
-    });
-    return [
-      { id: 'projects', title: 'Projects', items: matches.filter(({ project }) => !project.favorite && project.kind === 'project') },
-      { id: 'services', title: 'Services', items: matches.filter(({ project }) => !project.favorite && project.kind === 'service') },
-      { id: 'favorites', title: 'Favorites', items: matches.filter(({ project }) => project.favorite) },
-    ].filter(group => group.items.length || group.id === 'projects');
-  }, [destinations, query]);
+  const groups = useMemo(() => launcherGroups(destinations, query), [destinations, query]);
   // Destination collections stay intact; only bookmark folders form extra columns.
   const columns = useMemo(() => groups.map(group => ({ ...group, id: `${group.id}-0` })), [groups]);
   const matches = groups.flatMap(group => group.items);

@@ -26,3 +26,23 @@ export function filterShelf(projects: Project[], { view, query, source, sort }: 
     return !words || [project.name, project.description, project.directory, project.url, project.source].some(value => value.toLowerCase().includes(words));
   }).sort((a, b) => sort === 'shelf' ? 0 : sort === 'recent' ? b.createdAt.localeCompare(a.createdAt) : sort === 'running' ? Number(isActive(b)) - Number(isActive(a)) || a.name.localeCompare(b.name) : a.name.localeCompare(b.name));
 }
+
+/** A Home destination: a visible entry and the address it opens. */
+export type Destination = { project: Project; url: string };
+
+/** Home/Agents search: every whitespace-separated query word occurs somewhere in the fields (case-insensitive). */
+export function matchesWords(fields: string[], query: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const searchable = fields.join(' ').toLowerCase();
+  return words.every(word => searchable.includes(word));
+}
+
+/** Home collections: matching destinations split into Projects, Services and Favorites; Projects is always kept. */
+export function launcherGroups(destinations: Destination[], query: string) {
+  const matches = destinations.filter(({ project, url }) => matchesWords([project.name, project.description, project.directory, project.source, url], query));
+  return [
+    { id: 'projects', title: 'Projects', items: matches.filter(({ project }) => !project.favorite && project.kind === 'project') },
+    { id: 'services', title: 'Services', items: matches.filter(({ project }) => !project.favorite && project.kind === 'service') },
+    { id: 'favorites', title: 'Favorites', items: matches.filter(({ project }) => project.favorite) },
+  ].filter(group => group.items.length || group.id === 'projects');
+}
