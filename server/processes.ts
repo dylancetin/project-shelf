@@ -6,9 +6,10 @@ import { ApiError, errorMessage } from './errors';
 import { canonicalDirectory } from './paths';
 import type { ProjectData } from './store';
 import { groupAlive, signalGroup } from './process-groups';
-import { projectTunnel, type TunnelManager } from './tunnels';
 
-type Runtime = Project['runtime'];
+/** The managed process state of a registration (the API's `runtime` without its tunnel). */
+export type ProcessRuntime = Omit<Project['runtime'], 'tunnel'>;
+type Runtime = ProcessRuntime;
 interface ManagedProcess {
   runtime: Runtime;
   child: ChildProcess | null;
@@ -52,11 +53,7 @@ export class ProcessManager {
   private readonly stopGraceMs: number;
   private readonly maxProcesses: number;
 
-  /**
-   * `describe` adds server-computed fields (layered tunnel access) to every project this
-   * manager serializes, so start, restart and stop responses carry them too.
-   */
-  constructor(options: ProcessOptions = {}, private tunnels?: TunnelManager, private describe?: (data: ProjectData) => Partial<Project>) {
+  constructor(options: ProcessOptions = {}) {
     this.maxLogLines = options.maxLogLines ?? 500;
     this.maxLineLength = options.maxLineLength ?? 4000;
     this.stopGraceMs = options.stopGraceMs ?? 1800;
@@ -65,11 +62,6 @@ export class ProcessManager {
 
   runtime(id: string): Runtime {
     return { ...(this.records.get(id)?.runtime ?? EMPTY_RUNTIME) };
-  }
-
-  /** The API shape of a registration. Pass `computed` when serializing many at once (see `describe`). */
-  project(data: ProjectData, computed: Partial<Project> | undefined = this.describe?.(data)): Project {
-    return { ...data, ...computed, runtime: { ...this.runtime(data.id), tunnel: this.tunnels?.get(projectTunnel(data.id)) ?? null } };
   }
 
   logs(id: string): LogLine[] {
@@ -104,7 +96,8 @@ export class ProcessManager {
     await canonicalDirectory(project.directory);
   }
 
-  async start(project: ProjectData, mode: RunMode): Promise<Project> {
+  /** Resolves with the runtime as the command was launched (`starting`). */
+  async start(project: ProjectData, mode: RunMode): Promise<Runtime> {
     await this.validate(project, mode);
     // Recheck after filesystem validation; concurrent start requests must not launch two trees.
     if (this.closed) throw new ApiError(503, 'The server is shutting down');
@@ -118,7 +111,7 @@ export class ProcessManager {
     this.records.set(project.id, record);
     this.log(project.id, 'system', `Starting ${mode} in ${project.directory}`);
     record.task = this.run(project, record, mode);
-    return this.project(project);
+    return this.runtime(project.id);
   }
 
   private async run(project: ProjectData, record: ManagedProcess, mode: RunMode): Promise<void> {
@@ -248,7 +241,7 @@ export class ProcessManager {
    * Stop whatever is running, wait for its whole process group to be gone, then start. The mode defaults to the
    * one the command ran in, except that stopped and build-only runs come back as development.
    */
-  async restart(project: ProjectData, requested?: Exclude<RunMode, 'build'>): Promise<Project> {
+  async restart(project: ProjectData, requested?: Exclude<RunMode, 'build'>): Promise<Runtime> {
     const previous = this.records.get(project.id);
     const mode = requested ?? (previous && previous.runtime.status !== 'stopped' && previous.runtime.mode === 'prod' ? 'prod' : 'dev');
     // A restart start would refuse must leave the running process alone.

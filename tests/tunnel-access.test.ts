@@ -251,6 +251,21 @@ describe('layered tunnel access through the API', () => {
     expect(await get(b.id)).toMatchObject({ tunnelAccessPeers: [{ id: a.id, name: 'A' }], tunnelAccessInherited: { source: 'none' } });
   });
 
+  test('start, restart and stop responses carry the same computed access fields as the list', async () => {
+    const owner = project(path.join(root, 'main'), { name: 'Owner', tunnelAccessMode: 'custom', tunnelAllowedEmails: ['team@example.com'] });
+    const web = project(path.join(root, 'main/apps/web'), { name: 'Web', devCommand: 'sleep 30' });
+    app.store.insert(owner); app.store.insert(web);
+    const { runtime: _, ...listed } = await get(web.id);
+    expect(listed.tunnelAccess).toMatchObject({ source: 'project', allowedEmails: ['team@example.com'] });
+    for (const [route, status] of [['start', 'starting'], ['restart', 'starting'], ['stop', 'stopped']] as const) {
+      const response = await app.fetch(request(`/api/projects/${web.id}/${route}`, 'POST', route === 'start' ? { mode: 'dev' } : {}));
+      expect(response.status).toBe(200);
+      const { runtime, ...rest } = (await response.json()).project;
+      expect(rest).toEqual(listed);
+      expect(runtime).toMatchObject({ status, tunnel: null });
+    }
+  });
+
   test('a preview in a worktree of a hidden, inheriting app opens a tunnel with the monorepo root list', async () => {
     const rootEntry = project(path.join(root, 'main'), { name: 'Dernek', tunnelAccessMode: 'custom', tunnelAllowedEmails: ['*@dernek.example.org'] });
     const web = project(path.join(root, 'main/apps/web'), { name: '@dernek/web', hidden: true });

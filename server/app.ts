@@ -9,6 +9,7 @@ import { findLogos, serveLogo } from './logos';
 import { waitForDevelopment, type LaunchOptions } from './launch';
 import { confinedFile, copyProject } from './paths';
 import { ProcessManager, type ProcessOptions } from './processes';
+import { projectView } from './project-view';
 import { scanRoots } from './scanner';
 import { openSearchDescription, searchRedirect } from './search';
 import { Store, type ProjectData } from './store';
@@ -128,8 +129,7 @@ export async function createApp(options: AppOptions) {
   const tunnels = new TunnelManager(store, options.tunnelOptions);
   // Layered tunnel access is computed from every registration and the Settings default.
   const accessResolver = (projects = store.list()) => new TunnelAccessResolver(projects, store.settings().tunnelAllowedEmails ?? []);
-  // Every Project the API returns passes through processes.project, which adds the computed access fields.
-  const processes = new ProcessManager(options.processOptions, tunnels, data => accessResolver().fields(data));
+  const processes = new ProcessManager(options.processOptions);
   const agentServers = new AgentServers(store, options.agentSupervisor, options.t3Threads, tunnels, accessResolver);
   // Open tunnels follow their target's current port and effective access; a deleted target closes its tunnel.
   tunnels.target = key => {
@@ -141,11 +141,18 @@ export async function createApp(options: AppOptions) {
   };
   // Restore routes, DNS, access and the connector for tunnels left open before this start.
   void tunnels.reconcile();
+  /**
+   * Every Project the API returns passes through here, which adds the computed access fields and the tunnel.
+   * Pass `runtime` to report the state a start returned rather than the current one.
+   */
+  function view(data: ProjectData, runtime = processes.runtime(data.id), access = accessResolver().fields(data)) {
+    return projectView(data, runtime, tunnels.get(projectTunnel(data.id)), access);
+  }
   /** All registrations in API shape, resolving tunnel access once for the whole list. */
   function projectViews() {
     const projects = store.list();
     const access = accessResolver(projects);
-    return projects.map(project => processes.project(project, access.fields(project)));
+    return projects.map(project => view(project, undefined, access.fields(project)));
   }
   const agentToken = mcpCredential(options.dbPath);
   let scanning: ReturnType<typeof scanRoots> | null = null;
@@ -225,7 +232,7 @@ export async function createApp(options: AppOptions) {
     if (directory !== source.directory && !input.copyFiles) result.logo = '';
     store.insert(result);
     await tunnels.sync();
-    return json({ project: processes.project(result) }, 201);
+    return json({ project: view(result) }, 201);
   }
 
   /** Opens (or re-applies) a running project's tunnel; shared by the dashboard route and the MCP. */
@@ -244,7 +251,7 @@ export async function createApp(options: AppOptions) {
       return { ready: tunnels.open(projectTunnel(id), port, rules) };
     });
     const tunnel = await opening.ready;
-    return { project: processes.project(requireProject(id)), tunnel };
+    return { project: view(requireProject(id)), tunnel };
   }
 
   const router = new Hono<AppEnv>({
@@ -281,7 +288,8 @@ export async function createApp(options: AppOptions) {
       // Share the HTTP mutation lock so a run cannot race project edits/deletion.
       run: (id, mode) => locked(id, async () => {
         if (closing) throw new ApiError(503, 'The server is shutting down');
-        return processes.start(requireProject(id), mode);
+        const project = requireProject(id);
+        return view(project, await processes.start(project, mode));
       }),
       logs: id => {
         requireProject(id);
@@ -291,7 +299,7 @@ export async function createApp(options: AppOptions) {
       tunnelClose: id => locked(id, async () => {
         const project = requireProject(id);
         await tunnels.close(projectTunnel(id));
-        return processes.project(project);
+        return view(project);
       }),
     });
   });
@@ -332,7 +340,7 @@ export async function createApp(options: AppOptions) {
     const project = await projectInput(await body(c.req.raw), store.settings());
     store.insert(project);
     await tunnels.sync();
-    return json({ project: processes.project(project) }, 201);
+    return json({ project: view(project) }, 201);
   });
   router.post('/api/projects/reorder', async c => {
     const { kind, ids, previousIds } = reorderInput(await body(c.req.raw));
@@ -379,14 +387,14 @@ export async function createApp(options: AppOptions) {
         if (runtime.mode !== 'dev' || runtime.status === 'stopping') {
           throw new ApiError(409, 'Stop the current command in project details before opening development');
         }
-        return processes.project(project);
+        return view(project);
       }
-      return processes.start(project, 'dev');
+      return view(project, await processes.start(project, 'dev'));
     });
     // Release the mutation lock while waiting, so Stop/Delete can still cancel
     // a slow launch and concurrent opens reuse the same development process.
     await waitForDevelopment(launched, processes, request.signal, () => closing, options.launchOptions);
-    return json({ project: processes.project(requireProject(id)) });
+    return json({ project: view(requireProject(id)) });
   });
 
   router.post('/api/projects/:id/tunnel', async c => {
@@ -418,7 +426,7 @@ export async function createApp(options: AppOptions) {
     }
     store.update(changed);
     await tunnels.sync();
-    return json({ project: processes.project(changed) });
+    return json({ project: view(changed) });
   });
   router.delete('/api/projects/:id', async c => {
     const id = c.get('projectId');
@@ -432,20 +440,22 @@ export async function createApp(options: AppOptions) {
   });
   router.post('/api/projects/:id/start', async c => {
     const { mode } = startInput(await body(c.req.raw));
-    return json({ project: await processes.start(c.get('project'), mode) });
+    const project = c.get('project');
+    return json({ project: view(project, await processes.start(project, mode)) });
   });
   router.post('/api/projects/:id/stop', async c => {
     await processes.stop(c.get('projectId'));
-    return json({ project: processes.project(c.get('project')) });
+    return json({ project: view(c.get('project')) });
   });
   router.post('/api/projects/:id/restart', async c => {
     const request = c.req.raw;
     const input = request.body === null && !request.headers.has('content-type') ? {} : await body(request);
-    return json({ project: await processes.restart(c.get('project'), restartInput(input).mode) });
+    const project = c.get('project');
+    return json({ project: view(project, await processes.restart(project, restartInput(input).mode)) });
   });
   router.delete('/api/projects/:id/tunnel', async c => {
     await tunnels.close(projectTunnel(c.get('projectId')));
-    return json({ project: processes.project(c.get('project')) });
+    return json({ project: view(c.get('project')) });
   });
   router.post('/api/projects/:id/duplicate', async c => duplicate(c.get('project'), await body(c.req.raw)));
   router.on(['POST', 'PATCH', 'DELETE'], projectRoutes, () => { throw new ApiError(405, 'Method not allowed'); });
