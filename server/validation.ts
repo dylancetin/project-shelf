@@ -2,6 +2,7 @@ import type { Settings } from '../shared/types';
 import { remoteLogoUrl } from '../shared/logos';
 import { isSearchEngine } from '../shared/search';
 import { MAX_TUNNEL_ALLOWED_EMAILS, TUNNEL_ACCESS_MODES, tunnelAccessRule, type TunnelAccessMode } from '../shared/tunnels';
+import { DEFAULT_HOSTNAME } from './config';
 import { ApiError } from './errors';
 import { absolutePath, canonicalDirectory, safeRelative } from './paths';
 import type { ProjectData } from './store';
@@ -117,7 +118,7 @@ export async function projectInput(value: unknown, settings: Settings, previous?
   if (result.kind === 'service' && !result.url) throw new ApiError(400, 'A service requires a URL');
   if (!previous && input.hostname === undefined) {
     const preferred = result.kind === 'project'
-      ? { ...settings, defaultHostname: settings.defaultHostname || 'beelinkk' }
+      ? { ...settings, defaultHostname: settings.defaultHostname || DEFAULT_HOSTNAME }
       : settings;
     result.hostname = result.url ? serviceHostname(result.url, preferred) : preferred.defaultHostname;
   }

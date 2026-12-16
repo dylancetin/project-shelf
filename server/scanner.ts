@@ -1,6 +1,7 @@
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { ScanResult } from '../shared/types';
+import { DEFAULT_HOSTNAME } from './config';
 import { errorMessage } from './errors';
 import { IGNORED_DIRECTORIES, isWithin } from './paths';
 import { Store, type ProjectData } from './store';
@@ -242,7 +243,7 @@ export async function scanRoots(store: Store, roots = store.settings().roots): P
           result.scanned++;
           if (store.byDirectory(resolved)) result.existing++;
           else {
-            inferred.hostname = store.settings().defaultHostname || 'beelinkk';
+            inferred.hostname = store.settings().defaultHostname || DEFAULT_HOSTNAME;
             store.insert(inferred);
             result.added++;
           }

@@ -1,5 +1,5 @@
 import { isIP } from 'node:net';
-import { DEFAULT_HOSTNAMES, serviceHostname } from '../shared/hostnames';
+import { networkAliases, serviceHostname } from '../shared/hostnames';
 import type { Store } from './store';
 import { canonicalUrl } from './validation';
 
@@ -68,7 +68,7 @@ export function importBookmarks(store: Store, html: string, localOnly = true): {
   const parsed = parseBookmarks(html, localOnly);
   let added = 0, skipped = parsed.skipped;
   const now = new Date().toISOString();
-  const aliases = new Set([...DEFAULT_HOSTNAMES, ...store.settings().hostnames]);
+  const aliases = networkAliases(store.settings().hostnames);
   const identity = (value: string) => {
     const url = new URL(value);
     if (aliases.has(url.hostname)) url.hostname = 'server.invalid';

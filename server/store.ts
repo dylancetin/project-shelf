@@ -5,13 +5,13 @@ import type { Project, ProjectKind, Settings } from '../shared/types';
 import { DEFAULT_HOSTNAMES } from '../shared/hostnames';
 import { sameMembers } from '../shared/ordering';
 import { DEFAULT_SEARCH_ENGINE, isSearchEngine } from '../shared/search';
+import { DEFAULT_HOSTNAME, DEFAULT_ROOTS } from './config';
 import { ApiError } from './errors';
 import { storedMode } from './tunnel-access';
 
 /** A stored registration: no runtime state and none of the server-computed tunnel access fields. */
 export type ProjectData = Omit<Project, 'runtime' | 'tunnelAccess' | 'tunnelAccessInherited' | 'tunnelAccessPeers'>;
 const COMPUTED_FIELDS = ['runtime', 'tunnelAccess', 'tunnelAccessInherited', 'tunnelAccessPeers'] as const;
-export const DEFAULT_ROOTS = ['/home/taytay/.t3/projects', '/home/taytay/.t3-nightly/projects', '/home/taytay/workspace'];
 
 function readProject(row: { data: string }): ProjectData {
   // Existing registrations predate visibility preferences and tunnel access: visible, and
@@ -49,7 +49,7 @@ export class Store {
     `);
     if (!this.getValue('settings')) {
       this.setValue('settings', {
-        roots: [...DEFAULT_ROOTS], hostnames: [...DEFAULT_HOSTNAMES], defaultHostname: 'beelinkk',
+        roots: [...DEFAULT_ROOTS], hostnames: [...DEFAULT_HOSTNAMES], defaultHostname: DEFAULT_HOSTNAME,
         defaultSearchEngine: DEFAULT_SEARCH_ENGINE, lastScanAt: null, ...initialSettings,
       } satisfies Settings);
     }

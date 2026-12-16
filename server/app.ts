@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Hono } from 'hono';
 import type { RunMode, Settings } from '../shared/types';
 import { importBookmarks } from './bookmarks';
+import { TRUSTED_PANEL_ORIGIN } from './config';
 import { ApiError, errorMessage } from './errors';
 import { findLogos, serveLogo } from './logos';
 import { waitForDevelopment, type LaunchOptions } from './launch';
@@ -57,8 +58,6 @@ type AppEnv = {
   Bindings: { panelPort?: number } & AuthEnv['Bindings'];
   Variables: { projectId: string; project: ProjectData } & AuthEnv['Variables'];
 };
-
-const TRUSTED_PANEL_ORIGIN = 'https://panel.tail750ac6.ts.net';
 
 export function validateMutationOrigin(request: Request, hostnames: readonly string[] = [], panelPort?: number): void {
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;

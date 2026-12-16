@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { LogLine, Project, RunMode } from '../shared/types';
 import type { TunnelState } from '../shared/tunnels';
 import type { AgentServers } from './agent-servers';
+import { MCP_ALLOWED_HOSTNAMES } from './config';
 import { ApiError } from './errors';
 
 interface McpProjects {
@@ -36,7 +37,7 @@ export function authorizeMcp(request: Request, token: string, hostnames: string[
   const target = new URL(request.url);
   const host = request.headers.get('host');
   if (host && host !== target.host) throw new ApiError(403, 'MCP Host header does not match the request address');
-  const allowed = new Set(['localhost', '127.0.0.1', '[::1]', 'panel.tail750ac6.ts.net', ...hostnames]);
+  const allowed = new Set([...MCP_ALLOWED_HOSTNAMES, ...hostnames]);
   if (!allowed.has(target.hostname)) throw new ApiError(403, 'MCP Host is not a configured panel address');
   const origin = request.headers.get('origin');
   if (origin && origin !== target.origin) throw new ApiError(403, 'MCP Origin must match the panel address');

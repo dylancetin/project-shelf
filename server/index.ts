@@ -1,17 +1,12 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createApp, type AppOptions } from './app';
 import { loadCloudflareConfig } from './cloudflare';
+import { DEFAULT_BIND_HOST, DEFAULT_PORT, panelDbPath, PROJECT_ROOT } from './config';
 import { connectorUnit, SystemdTunnelConnector } from './tunnel-connector';
 
 export { createApp } from './app';
 
-const projectRoot = fileURLToPath(new URL('../', import.meta.url));
-
-/** The database the live server uses: PANEL_DB_PATH, else data/panel.sqlite in this checkout. */
-export function panelDbPath(env: Record<string, string | undefined> = process.env): string {
-  return env.PANEL_DB_PATH || path.join(projectRoot, 'data/panel.sqlite');
-}
+export { panelDbPath } from './config';
 
 /**
  * Persistent Cloudflare tunnels for the live instance. An isolated instance (PANEL_DB_PATH) only
@@ -31,21 +26,21 @@ function cloudflareTunnels(dbPath: string) {
 }
 
 export async function startServer(overrides: Partial<AppOptions> & { port?: number; hostname?: string } = {}) {
-  const port = overrides.port ?? Number(process.env.PORT || 4958);
+  const port = overrides.port ?? Number(process.env.PORT || DEFAULT_PORT);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT must be an integer from 0 to 65535');
   const dbPath = overrides.dbPath ?? panelDbPath();
   const app = await createApp({
     dbPath,
     tunnelOptions: cloudflareTunnels(dbPath),
-    staticDir: path.join(projectRoot, 'dist'),
-    bookmarksPath: path.join(projectRoot, 'data/bookmarks.html'),
+    staticDir: path.join(PROJECT_ROOT, 'dist'),
+    bookmarksPath: path.join(PROJECT_ROOT, 'data/bookmarks.html'),
     agentThreadCheckMs: 10 * 60 * 1000,
     ...overrides,
   });
   let server: ReturnType<typeof Bun.serve>;
   try {
     server = Bun.serve({
-      port, hostname: overrides.hostname ?? process.env.HOST ?? '0.0.0.0',
+      port, hostname: overrides.hostname ?? process.env.HOST ?? DEFAULT_BIND_HOST,
       maxRequestBodySize: 6 * 1024 * 1024,
       idleTimeout: 60,
       fetch: app.fetch,
