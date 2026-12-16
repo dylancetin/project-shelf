@@ -64,8 +64,19 @@ export async function accessEnforced(hostname: string): Promise<boolean> {
 /** What a tunnel key points at right now; null when its project or preview is gone. */
 export type TunnelTarget = { port: number | null; rules: string[] } | null;
 
+export type TunnelKind = 'project' | 'agent';
+/** Resolves a project or agent preview id to its current tunnel target. */
+export type TunnelTargets = Record<TunnelKind, (id: string) => TunnelTarget>;
+
 export const projectTunnel = (id: string) => `project:${id}`;
 export const agentTunnel = (id: string) => `agent:${id}`;
+/** Inverse of `projectTunnel`/`agentTunnel`; the id is everything after the first `:`. Null for any other key. */
+export function parseTunnelKey(key: string): { kind: TunnelKind; id: string } | null {
+  const colon = key.indexOf(':');
+  if (colon < 0) return null;
+  const kind = key.slice(0, colon);
+  return kind === 'project' || kind === 'agent' ? { kind, id: key.slice(colon + 1) } : null;
+}
 const sameRules = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every(rule => b.includes(rule));
 
 function normalizeRules(rules: readonly string[]): string[] {
@@ -99,9 +110,15 @@ export class TunnelManager {
   private readonly accessTimeoutMs: number;
   private readonly accessRetryMs: number;
   private readonly accessRetryWindowMs: number;
-  /** Resolves a key to its current port and effective access. Set by the app. */
-  target: (key: string) => TunnelTarget = () => null;
+  /** Resolve a project or preview id to its current port and effective access. Set by the app. */
+  targets: TunnelTargets = { project: () => null, agent: () => null };
   private readonly persisted: TunnelStore;
+
+  /** A key's current target; null when it is unparseable or its project or preview is gone. */
+  private target(key: string): TunnelTarget {
+    const parsed = parseTunnelKey(key);
+    return parsed ? this.targets[parsed.kind](parsed.id) : null;
+  }
 
   constructor(private store: Store, private options: TunnelOptions = {}) {
     this.api = options.cloudflare ? new CloudflareApi(options.cloudflare) : null;

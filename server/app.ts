@@ -133,11 +133,7 @@ export async function createApp(options: AppOptions) {
   let closing = false;
   const projects = new ProjectService({ store, processes, tunnels, accessResolver, closing: () => closing, launchOptions: options.launchOptions });
   // Open tunnels follow their target's current port and effective access; a deleted target closes its tunnel.
-  tunnels.target = key => {
-    const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-    if (kind === 'agent') return agentServers.tunnelTarget(id);
-    return kind === 'project' ? projects.tunnelTarget(id) : null;
-  };
+  tunnels.targets = { project: id => projects.tunnelTarget(id), agent: id => agentServers.tunnelTarget(id) };
   // Restore routes, DNS, access and the connector for tunnels left open before this start.
   void tunnels.reconcile();
   const agentToken = mcpCredential(options.dbPath);
