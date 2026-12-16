@@ -19,7 +19,7 @@ const entries = declaration.initializer.elements.map(element => {
     return value.text;
   });
 });
-const target = new URL('../src/data/bangs.json', import.meta.url);
+const target = new URL('../shared/data/bangs.json', import.meta.url);
 await mkdir(path.dirname(target.pathname), { recursive: true });
 await Bun.write(target, `${JSON.stringify(entries)}\n`);
 console.log(`Imported ${entries.length} bang shortcuts (${Bun.file(target).size} bytes)`);

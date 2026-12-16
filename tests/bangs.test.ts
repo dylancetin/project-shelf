@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import entries from '../src/data/bangs.json';
+import entries from '../shared/data/bangs.json';
 import { parseBang, resolveBang, resolveWebSearch, type Bang, type BangCatalog } from '../shared/bangs';
 import { SEARCH_ENGINES, type SearchEngine } from '../shared/search';
 

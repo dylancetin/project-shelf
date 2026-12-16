@@ -32,7 +32,7 @@ The smoke script accepts a different base URL: `bun scripts/smoke.ts http://127.
 | Path | Responsibility |
 | --- | --- |
 | `shared/types.ts` | Shared project, runtime, settings, logo, and log contracts |
-| `shared/bangs.ts`, `shared/search.ts`, `server/search.ts` | Shared bang resolution, selectable default search providers (DuckDuckGo initially), and browser search redirects/OpenSearch discovery |
+| `shared/bangs.ts`, `shared/data/bangs.json`, `shared/search.ts`, `server/search.ts` | Shared bang resolution and the bang catalog (served to the browser as a fingerprinted, precached asset; regenerate with `scripts/import-bangs.ts`), selectable default search providers (DuckDuckGo initially), and browser search redirects/OpenSearch discovery |
 | `server/index.ts` | Server entry point, startup, signal handling |
 | `server/config.ts` | Installation constants, defined once and free of import side effects: checkout root, `panelDbPath()`, default port/bind host, `DEFAULT_ROOTS`, fallback `DEFAULT_HOSTNAME` (`DEFAULT_HOSTNAMES[0]`), the trusted TLS proxy origin and the MCP's allowed hostnames |
 | `server/app.ts` | Hono routes/middleware, bootstrap, request coordination, confined static serving |

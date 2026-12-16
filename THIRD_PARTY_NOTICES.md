@@ -2,7 +2,7 @@
 
 ## Unduck bang catalog
 
-`src/data/bangs.json` contains the compact trigger, name, domain, and URL fields
+`shared/data/bangs.json` contains the compact trigger, name, domain, and URL fields
 from [t3-content/unduck](https://github.com/t3-content/unduck), commit
 `c1b821de0ffa286cfd964817d1918c5e90545db4` (13,570 entries). Upstream notes that
 the catalog was mostly sourced from `https://duckduckgo.com/bang.js`.

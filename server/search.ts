@@ -1,6 +1,6 @@
 import { parseBang, resolveBang, resolveWebSearch, type Bang, type BangCatalog } from '../shared/bangs';
 import { DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, type SearchEngine } from '../shared/search';
-import entries from '../src/data/bangs.json';
+import entries from '../shared/data/bangs.json';
 
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 let catalog: BangCatalog | undefined;

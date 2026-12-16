@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight } from '@phosphor-icons/react';
-import catalogUrl from './data/bangs.json?url';
+import catalogUrl from '../shared/data/bangs.json?url';
 import { parseBang, resolveBang, type Bang, type BangCatalog, type BangQuery, type BangResult } from '../shared/bangs';
 import { DEFAULT_SEARCH_ENGINE, type SearchEngine } from '../shared/search';
 
