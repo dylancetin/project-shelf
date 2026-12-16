@@ -22,6 +22,9 @@ export interface TunnelOptions {
   accessProbe?: (hostname: string) => Promise<boolean>;
   /** How long to wait for a new Access app to apply. */
   accessTimeoutMs?: number;
+  /** First delay before retrying a startup restore that could not reach Cloudflare; doubles up to `restoreRetryMaxMs`. */
+  restoreRetryMs?: number;
+  restoreRetryMaxMs?: number;
 }
 
 /**
@@ -98,6 +101,7 @@ export class TunnelManager {
   private tunnelId: string | null = null;
   private token: string | null = null;
   private closed = false;
+  private restoreTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly readyTimeoutMs: number;
   private readonly pollMs: number;
   private readonly maxTunnels: number;
@@ -417,7 +421,17 @@ export class TunnelManager {
    * open). Never throws; problems are logged and kept on the affected tunnel.
    */
   reconcile(): Promise<void> {
-    if (!this.api) return Promise.resolve();
+    return this.restore(this.options.restoreRetryMs ?? 5000);
+  }
+
+  /**
+   * One restore attempt. When Cloudflare cannot be reached (typically right after a reboot, before
+   * the network is up), it is retried with a doubling delay until it succeeds or the panel shuts down,
+   * so open tunnels never stay without a connector.
+   */
+  private restore(retryMs: number): Promise<void> {
+    if (!this.api || this.closed) return Promise.resolve();
+    if (this.restoreTimer) { clearTimeout(this.restoreTimer); this.restoreTimer = null; }
     return this.serial(async () => {
       const open = this.openKeys();
       if (!open.length) { await this.options.connector!.stop(); return; }
@@ -439,12 +453,18 @@ export class TunnelManager {
       if (this.openKeys().length) await this.connect();
       else await this.options.connector!.stop();
       for (const key of this.guarded) this.releaseLater(key);
-    }).catch(error => console.warn(`Could not restore Cloudflare tunnels: ${errorMessage(error)}`));
+    }).catch(error => {
+      if (this.closed) return;
+      const maxMs = this.options.restoreRetryMaxMs ?? 300000;
+      console.warn(`Could not restore Cloudflare tunnels (retrying in ${Math.round(retryMs / 1000)}s): ${errorMessage(error)}`);
+      this.restoreTimer = setTimeout(() => { this.restoreTimer = null; void this.restore(Math.min(retryMs * 2, maxMs)); }, retryMs);
+    });
   }
 
   /** Panel shutdown: finish queued work. Tunnels and the connector keep running. */
   async shutdown(): Promise<void> {
     this.closed = true;
+    if (this.restoreTimer) { clearTimeout(this.restoreTimer); this.restoreTimer = null; }
     await this.idle();
   }
 }

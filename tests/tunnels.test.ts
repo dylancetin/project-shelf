@@ -213,6 +213,24 @@ describe('persistent Cloudflare tunnels for managed projects (fake Cloudflare AP
     expect(cf.apps).toHaveLength(1);
   });
 
+  test('a restore that cannot reach Cloudflare at boot is retried until the connector runs', async () => {
+    await open();
+    const item = await running();
+    const { tunnel: opened } = await (await tunnel(item.id)).json();
+    await app!.close();
+    app = null;
+    // Reboot before the network is up: reading the tunnel fails at first.
+    cf.connector.running = false;
+    cf.fail.add('GET /cfd_tunnel/:id');
+    await open({ restoreRetryMs: 30, restoreRetryMaxMs: 60 });
+    expect(cf.connector.running).toBe(false);
+    cf.fail.clear();
+    const deadline = Date.now() + 2000;
+    while (!cf.connector.running && Date.now() < deadline) await Bun.sleep(20);
+    expect(cf.connector.running).toBe(true);
+    expect(cf.routes()).toEqual([{ hostname: hostOf(opened.url), service: `http://127.0.0.1:${port}` }]);
+  });
+
   test('restoring closes tunnels whose registration is gone, and stops an idle connector', async () => {
     await open();
     const item = await running();
