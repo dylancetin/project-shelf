@@ -3,11 +3,9 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { Project, ProjectKind, Settings } from '../shared/types';
 import { DEFAULT_HOSTNAMES } from '../shared/hostnames';
-import { sameMembers } from '../shared/ordering';
 import { DEFAULT_SEARCH_ENGINE, isSearchEngine } from '../shared/search';
 import { DEFAULT_HOSTNAME, DEFAULT_ROOTS } from './config';
 import { AgentServerStore } from './agent-server-store';
-import { ApiError } from './errors';
 import { storedMode } from './tunnel-access';
 import { TunnelStore } from './tunnel-store';
 
@@ -120,11 +118,13 @@ export class Store {
       || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   }
 
-  reorder(kind: ProjectKind, ids: string[], previousIds: string[]): void {
-    const current = this.list().filter(project => project.kind === kind).map(project => project.id);
-    if (!sameMembers(current, ids) || !current.every((id, index) => id === previousIds[index]) || current.length !== previousIds.length) {
-      throw new ApiError(409, 'This collection changed. Close Organize and reopen it to load the latest order.');
-    }
+  /** The current ids of one kind, in shelf order (as `list` returns them). */
+  orderedIds(kind: ProjectKind): string[] {
+    return this.list().filter(project => project.kind === kind).map(project => project.id);
+  }
+
+  /** Saves the shelf order of one kind; the caller decides whether `ids` may replace the current order. */
+  setOrder(kind: ProjectKind, ids: string[]): void {
     const order = this.getValue<Partial<Record<ProjectKind, string[]>>>('destinationOrder') ?? {};
     this.setValue('destinationOrder', { ...order, [kind]: ids });
   }

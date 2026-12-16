@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { LogLine, Project, ProjectKind, RunMode } from '../shared/types';
+import { sameMembers } from '../shared/ordering';
 import { tunnelPort, type TunnelState } from '../shared/tunnels';
 import { ApiError } from './errors';
 import { waitForDevelopment, type LaunchOptions } from './launch';
@@ -146,8 +147,16 @@ export class ProjectService {
     });
   }
 
+  /**
+   * Saves one kind's shelf order. `ids` must hold every entry of the kind exactly once and `previousIds` must
+   * equal the current order, else 409 without writing. Compare and write stay synchronous (no await between).
+   */
   reorder(kind: ProjectKind, ids: string[], previousIds: string[]): Project[] {
-    this.deps.store.reorder(kind, ids, previousIds);
+    const current = this.deps.store.orderedIds(kind);
+    if (!sameMembers(current, ids) || !current.every((id, index) => id === previousIds[index]) || current.length !== previousIds.length) {
+      throw new ApiError(409, 'This collection changed. Close Organize and reopen it to load the latest order.');
+    }
+    this.deps.store.setOrder(kind, ids);
     return this.list();
   }
 

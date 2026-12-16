@@ -43,7 +43,9 @@ describe('persistent shelf ordering', () => {
       expect((await reorder('project', ids, ['p1', 'p2'])).status).toBe(409);
       expect(order('project')).toEqual(['p1', 'p2']);
     }
-    expect((await reorder('project', ['p2', 'p1'], ['p2', 'p1'])).status).toBe(409);
+    const stale = await reorder('project', ['p2', 'p1'], ['p2', 'p1']);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({ error: 'This collection changed. Close Organize and reopen it to load the latest order.' });
     expect((await reorder('project', ['p2', 'p1'], ['p1', 'p2'])).status).toBe(200);
     expect((await reorder('project', ['p1', 'p2'], ['p1', 'p2'])).status).toBe(409);
     app.store.insert(project(root, { id: 'p3', name: 'Added elsewhere' }));

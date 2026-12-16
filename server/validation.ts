@@ -200,7 +200,7 @@ export function settingsInput(value: unknown, previous: Settings): Settings {
   return result;
 }
 
-/** Body of `POST /api/projects/reorder`. Membership and staleness are checked by `Store.reorder` (409). */
+/** Body of `POST /api/projects/reorder`. Membership and staleness are checked by `ProjectService.reorder` (409). */
 export function reorderInput(input: Record<string, unknown>): { kind: ProjectKind; ids: string[]; previousIds: string[] } {
   if (Object.keys(input).some(key => !['kind', 'ids', 'previousIds'].includes(key))) throw new ApiError(400, 'Unknown reorder field');
   if (input.kind !== 'project' && input.kind !== 'service') throw new ApiError(400, 'kind must be project or service');
