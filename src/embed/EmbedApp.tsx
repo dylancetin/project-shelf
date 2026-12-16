@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentServer } from '../../shared/agent-servers';
 import type { EmbedSurface, EmbedTab } from '../../shared/embed';
+import { agentEntries, projectEntries } from '../../shared/logs';
 import type { RuntimeTarget } from '../../shared/runtime-targets';
 import { api, errorMessage } from '../api';
 import { Spinner } from '../components';
 import { Bubble } from './Bubble';
 import { useEmbedHost, useFrameSettled } from './host';
 import {
-  agentEntries, chooseScreen, describeTarget, lastLogId, layoutFor, projectEntries, targetKey, unseenStderr,
+  chooseScreen, describeTarget, lastLogId, layoutFor, targetKey, unseenStderr,
   type ClearMark, type EmbedScreen, type PanelView, type TargetKey,
 } from './model';
 import { Panel } from './Panel';

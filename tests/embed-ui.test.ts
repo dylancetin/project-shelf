@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { AgentServer } from '../shared/agent-servers';
 import type { RuntimeTarget } from '../shared/runtime-targets';
+import { agentEntries, projectEntries } from '../shared/logs';
 import type { LogLine, Project } from '../shared/types';
 import {
-  agentEntries, alternateHostLinks, chooseScreen, entriesAfter, filterEntries, layoutFor, lastLogId, markEnd,
-  projectEntries, targetKey, unseenStderr, uptimeLabel, type ScreenInput,
+  alternateHostLinks, chooseScreen, entriesAfter, filterEntries, layoutFor, lastLogId, markEnd,
+  targetKey, unseenStderr, uptimeLabel, type ScreenInput,
 } from '../src/embed/model';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

@@ -2,7 +2,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowClockwise, Check, Copy, Eraser, MagnifyingGlass, TextAlignLeft, X } from '@phosphor-icons/react';
 import { copyText } from '../clipboard';
 import { IconButton, Spinner } from '../components';
-import { entriesAfter, filterEntries, markEnd, type ClearMark, type LogEntry, type StreamFilter } from './model';
+import type { LogEntry } from '../../shared/logs';
+import { entriesAfter, filterEntries, markEnd, type ClearMark, type StreamFilter } from './model';
 
 const STREAMS: { value: StreamFilter; label: string }[] = [{ value: 'all', label: 'All' }, { value: 'stdout', label: 'stdout' }, { value: 'stderr', label: 'stderr' }];
 const AT_BOTTOM_PX = 16;

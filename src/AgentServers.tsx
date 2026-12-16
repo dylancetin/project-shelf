@@ -6,7 +6,7 @@ import { useServerAvailable } from './connection';
 import { IconButton, Spinner } from './components';
 import { tunnelAccessStale } from '../shared/tunnels';
 import { staleWords, TunnelAccessLine, TunnelButtons, useTunnelActions, type TunnelActions } from './Tunnel';
-import { agentEntries } from './embed/model';
+import { agentEntries } from '../shared/logs';
 
 export function useAgentServers() {
   const available = useServerAvailable();
