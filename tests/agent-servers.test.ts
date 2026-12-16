@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, realpath, stat, symlink } from 'node:fs/promises';
 import { createApp } from '../server/app';
 import { AgentServers, STOPPED_BY_REQUEST } from '../server/agent-servers';
 import { agentEnvironment, SystemdAgentSupervisor, type AgentSupervisor, type UnitState } from '../server/agent-supervisor';
@@ -160,6 +160,31 @@ describe('agent preview records', () => {
       await servers.add(input); expect(supervisor.starts).toBe(1);
       await expect(servers.add({ ...input, cwd: 'relative' })).rejects.toThrow('absolute');
       await servers.delete((await servers.list())[0]!.id);
+    } finally { store.close(); await cleanup(root); }
+  });
+
+  test('add rejects each invalid field with 400 before the thread check and stores normalized fields', async () => {
+    const root = await fixture(); const t3 = await t3Fixture(root); const store = new Store(`${root}/panel.sqlite`); const supervisor = new MockSupervisor();
+    try {
+      const servers = new AgentServers(store, supervisor, t3.threads);
+      await files(root, { 'not-a-dir.txt': 'x', 'real/keep': '' });
+      const input = { name: 'Field fixture', cwd: root, command: 'fixture', threadId: THREAD };
+      const cases: [Record<string, unknown>, string][] = [
+        [{ name: 7 }, 'Invalid name'], [{ name: '   ' }, 'Invalid name'], [{ name: 'x'.repeat(201) }, 'Invalid name'], [{ name: 'a\0b' }, 'Invalid name'],
+        [{ cwd: undefined }, 'Invalid cwd'], [{ cwd: '/'.repeat(4097) }, 'Invalid cwd'], [{ command: '' }, 'Invalid command'], [{ command: 'x'.repeat(16001) }, 'Invalid command'],
+        [{ cwd: 'relative' }, 'cwd must be an absolute working directory (use the actual worktree)'], [{ cwd: `${root}/missing` }, 'cwd does not exist'],
+        [{ cwd: `${root}/not-a-dir.txt` }, 'cwd must be a directory'], [{ idempotencyKey: '' }, 'Invalid idempotencyKey'], [{ idempotencyKey: 'has space' }, 'Invalid idempotencyKey'],
+      ];
+      for (const [change, message] of cases) {
+        // An unknown thread would be rejected too; field errors come first.
+        await expect(servers.add({ ...input, threadId: 'unknown-thread', ...change } as never)).rejects.toMatchObject({ status: 400, message });
+      }
+      expect(supervisor.starts).toBe(0);
+      expect((await servers.list()).length).toBe(0);
+      await symlink(`${root}/real`, `${root}/link`);
+      const created = await servers.add({ ...input, name: '  Field fixture  ', cwd: `${root}/link`, command: ' fixture ' });
+      expect(created).toMatchObject({ name: 'Field fixture', cwd: await realpath(`${root}/real`), command: ' fixture ' });
+      await servers.delete(created.id);
     } finally { store.close(); await cleanup(root); }
   });
 

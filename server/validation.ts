@@ -1,3 +1,6 @@
+import { realpath, stat } from 'node:fs/promises';
+import path from 'node:path';
+import type { AddAgentServer } from '../shared/agent-servers';
 import type { ProjectKind, RunMode, Settings } from '../shared/types';
 import { remoteLogoUrl } from '../shared/logos';
 import { isSearchEngine } from '../shared/search';
@@ -66,6 +69,25 @@ export function tunnelRulesInput(value: unknown, field: string): string[] {
     if (!rule) throw new ApiError(400, `Tunnel access must be an email address or *@domain, not ${JSON.stringify(String(entry).slice(0, 80))}`);
     return rule;
   }))];
+}
+
+/** The agent preview fields `AgentServers.add` stores, validated; the thread check stays in `add`. */
+export type AgentServerInput = Omit<AddAgentServer, 'threadId'>;
+
+/**
+ * Validates an agent preview `add` request's fields. Its messages predate `text()` and
+ * `canonicalDirectory()` and are kept as they are. Returns the trimmed name, the real
+ * path of `cwd` and the command unchanged.
+ */
+export async function agentServerInput(input: AgentServerInput): Promise<AgentServerInput> {
+  for (const [key, max] of [['name', 200], ['cwd', 4096], ['command', 16000]] as const) {
+    if (typeof input[key] !== 'string' || !input[key].trim() || input[key].length > max || input[key].includes('\0')) throw new ApiError(400, `Invalid ${key}`);
+  }
+  if (!path.isAbsolute(input.cwd)) throw new ApiError(400, 'cwd must be an absolute working directory (use the actual worktree)');
+  const cwd = await realpath(input.cwd).catch(() => { throw new ApiError(400, 'cwd does not exist'); });
+  if (!(await stat(cwd)).isDirectory()) throw new ApiError(400, 'cwd must be a directory');
+  if (input.idempotencyKey !== undefined && (!/^[\w.:-]{1,200}$/.test(input.idempotencyKey))) throw new ApiError(400, 'Invalid idempotencyKey');
+  return { name: input.name.trim(), cwd, command: input.command, ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }) };
 }
 
 export async function projectInput(value: unknown, settings: Settings, previous?: ProjectData): Promise<ProjectData> {

@@ -1,13 +1,12 @@
 import { createHash, randomInt } from 'node:crypto';
-import { realpath, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
-import path from 'node:path';
 import type { AddAgentServer, AgentServer, AgentServerThread } from '../shared/agent-servers';
 import type { AgentServerRecord, AgentServerStore } from './agent-server-store';
 import { ApiError, errorMessage } from './errors';
 import type { Store } from './store';
 import { SystemdAgentSupervisor, type AgentSupervisor } from './agent-supervisor';
 import { T3StateThreads, T3_THREAD_ID, type T3Thread, type T3Threads } from './t3-threads';
+import { agentServerInput } from './validation';
 import { agentTunnel, type TunnelManager, type TunnelTarget } from './tunnels';
 import { TunnelAccessResolver, tunnelRules } from './tunnel-access';
 import type { TunnelState } from '../shared/tunnels';
@@ -128,18 +127,13 @@ export class AgentServers {
   }
 
   async add(input: AddAgentServer): Promise<AgentServer> {
-    for (const [key, max] of [['name', 200], ['cwd', 4096], ['command', 16000]] as const) {
-      if (typeof input[key] !== 'string' || !input[key].trim() || input[key].length > max || input[key].includes('\0')) throw new ApiError(400, `Invalid ${key}`);
-    }
-    if (!path.isAbsolute(input.cwd)) throw new ApiError(400, 'cwd must be an absolute working directory (use the actual worktree)');
-    const cwd = await realpath(input.cwd).catch(() => { throw new ApiError(400, 'cwd does not exist'); });
-    if (!(await stat(cwd)).isDirectory()) throw new ApiError(400, 'cwd must be a directory');
-    if (input.idempotencyKey !== undefined && (!/^[\w.:-]{1,200}$/.test(input.idempotencyKey))) throw new ApiError(400, 'Invalid idempotencyKey');
+    // Every caller (the MCP tool, tests) gets the same field rejections before the thread check.
+    const { name, cwd, command, idempotencyKey } = await agentServerInput(input);
     const threadId = this.requireActiveThread(input.threadId);
     // The thread is part of the identity: another thread never reuses (and later
     // removes) a preview it does not own.
-    const fingerprint = createHash('sha256').update(JSON.stringify([input.name.trim(), cwd, input.command, threadId])).digest('hex');
-    const key = input.idempotencyKey ? `explicit:${input.idempotencyKey}` : `implicit:${fingerprint}`;
+    const fingerprint = createHash('sha256').update(JSON.stringify([name, cwd, command, threadId])).digest('hex');
+    const key = idempotencyKey ? `explicit:${idempotencyKey}` : `implicit:${fingerprint}`;
     return this.locked(async () => {
       const prior = this.persisted.request(key);
       if (prior && prior.fingerprint !== fingerprint) throw new ApiError(409, 'Idempotency key was already used with different inputs');
@@ -155,7 +149,7 @@ export class AgentServers {
         let reservation: { stop(closeActiveConnections?: boolean): void };
         try { reservation = Bun.listen({ hostname: '::', port, socket: { data() {} } }); } catch { continue; }
         const id = crypto.randomUUID();
-        const record: AgentServerRecord = { id, machineId: this.machine.id, name: input.name.trim(), cwd, command: input.command, port, unit: `project-shelf-agent-${id}.service`, createdAt: new Date().toISOString(), requestKey: key, threadId };
+        const record: AgentServerRecord = { id, machineId: this.machine.id, name, cwd, command, port, unit: `project-shelf-agent-${id}.service`, createdAt: new Date().toISOString(), requestKey: key, threadId };
         try { this.persisted.insert(record, fingerprint); } catch (error) { reservation.stop(true); throw error; }
         reservation.stop(true);
         // Persist BEFORE starting. A crash leaves an inspectable record; retries
