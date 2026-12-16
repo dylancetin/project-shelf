@@ -6,6 +6,7 @@ import {
   type AuthStatus, type DeviceSession, type PairingCode,
 } from '../shared/auth';
 import { ApiError } from './errors';
+import { Preferences } from './store';
 
 /** Browsers cap cookie lifetimes at 400 days; the cookie is re-issued while in use so it slides. */
 export const SESSION_MAX_AGE_S = 400 * 24 * 60 * 60;
@@ -74,12 +75,13 @@ export class DeviceAuth {
   private readonly now: () => number;
   private readonly failureLimit: number;
   private failures: number[] = [];
+  private readonly preferences: Preferences;
 
   constructor(private readonly db: Database, options: DeviceAuthOptions = {}) {
     this.now = options.now ?? Date.now;
     this.failureLimit = options.pairFailuresPerMinute ?? PAIR_FAILURES_PER_MINUTE;
+    this.preferences = new Preferences(db);
     db.exec(`
-      CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS device_sessions (
         id TEXT PRIMARY KEY,
         token_hash TEXT NOT NULL UNIQUE,
@@ -101,13 +103,11 @@ export class DeviceAuth {
 
   /** Pairing is on: requests without a valid session are refused. */
   required(): boolean {
-    const row = this.db.query('SELECT value FROM preferences WHERE key = ?').get(REQUIRED_KEY) as { value: string } | null;
-    return row ? JSON.parse(row.value) === true : false;
+    return this.preferences.get(REQUIRED_KEY) === true;
   }
 
   private setRequired(value: boolean) {
-    this.db.query('INSERT INTO preferences(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-      .run(REQUIRED_KEY, JSON.stringify(value));
+    this.preferences.set(REQUIRED_KEY, value);
   }
 
   /** Turns pairing off: every session and pending code is removed and the panel is open again. */

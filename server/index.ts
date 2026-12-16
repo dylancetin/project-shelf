@@ -6,8 +6,6 @@ import { connectorUnit, SystemdTunnelConnector } from './tunnel-connector';
 
 export { createApp } from './app';
 
-export { panelDbPath } from './config';
-
 /**
  * Persistent Cloudflare tunnels for the live instance. An isolated instance (PANEL_DB_PATH) only
  * gets them with an explicit PANEL_CLOUDFLARE_CONFIG: two panels sharing one named tunnel would

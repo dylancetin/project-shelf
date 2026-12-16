@@ -8,7 +8,8 @@
 import { Database } from 'bun:sqlite';
 import { existsSync } from 'node:fs';
 import { DeviceAuth } from '../server/auth';
-import { panelDbPath } from '../server/index';
+import { DEFAULT_PORT, panelDbPath } from '../server/config';
+import { Preferences, readSettings } from '../server/store';
 import { PAIR_HASH_PREFIX } from '../shared/auth';
 
 export function runPairCommand(args: string[], dbPath: string, env: Record<string, string | undefined> = process.env): string {
@@ -24,9 +25,8 @@ export function runPairCommand(args: string[], dbPath: string, env: Record<strin
       return 'Pairing is off. Every paired browser and pending code was removed; the panel is open to every browser.';
     }
     const { code, expiresAt } = auth.createCode();
-    const settings = db.query("SELECT value FROM preferences WHERE key = 'settings'").get() as { value: string } | null;
-    const hostname = settings ? (JSON.parse(settings.value).defaultHostname as string | undefined) : undefined;
-    const link = hostname ? `\nOr open: http://${hostname}:${env.PORT || 4958}/${PAIR_HASH_PREFIX}${code}` : '';
+    const hostname = readSettings(new Preferences(db))?.defaultHostname;
+    const link = hostname ? `\nOr open: http://${hostname}:${env.PORT || DEFAULT_PORT}/${PAIR_HASH_PREFIX}${code}` : '';
     return [
       `Pairing code: ${code}`,
       `Expires: ${new Date(expiresAt).toLocaleString()} (${expiresAt}). Single use.`,

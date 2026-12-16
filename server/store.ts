@@ -28,8 +28,39 @@ function serialize(data: ProjectData): string {
   return JSON.stringify(stored);
 }
 
+/**
+ * The `preferences` key/value table (JSON values): its only declaration and SQL. Store keeps
+ * settings and orders here, DeviceAuth its `pairingRequired` flag; the `bun run pair` CLI reads
+ * settings through it. Creating it is idempotent, so any of them may open the database first.
+ */
+export class Preferences {
+  constructor(private readonly db: Database) {
+    db.exec('CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);');
+  }
+
+  get<T>(key: string): T | null {
+    const row = this.db.query('SELECT value FROM preferences WHERE key = ?').get(key) as { value: string } | null;
+    return row ? JSON.parse(row.value) as T : null;
+  }
+
+  set(key: string, value: unknown): void {
+    this.db.query('INSERT INTO preferences(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run(key, JSON.stringify(value));
+  }
+}
+
+/** Saved Settings, or null before a Store has initialised the database. Read-only. */
+export function readSettings(preferences: Preferences): Settings | null {
+  const settings = preferences.get<Settings>('settings');
+  if (!settings) return null;
+  // Older databases gain new defaults without rewriting other preferences.
+  const tunnelAllowedEmails = Array.isArray(settings.tunnelAllowedEmails) ? settings.tunnelAllowedEmails.filter(rule => typeof rule === 'string') : [];
+  return { ...settings, defaultSearchEngine: isSearchEngine(settings.defaultSearchEngine) ? settings.defaultSearchEngine : DEFAULT_SEARCH_ENGINE, tunnelAllowedEmails };
+}
+
 export class Store {
   readonly db: Database;
+  private readonly preferences: Preferences;
 
   constructor(filename: string, initialSettings: Partial<Settings> = {}) {
     if (filename !== ':memory:') mkdirSync(path.dirname(path.resolve(filename)), { recursive: true });
@@ -45,8 +76,8 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS projects_directory ON projects(directory);
       CREATE INDEX IF NOT EXISTS projects_url ON projects(url);
-      CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
+    this.preferences = new Preferences(this.db);
     if (!this.getValue('settings')) {
       this.setValue('settings', {
         roots: [...DEFAULT_ROOTS], hostnames: [...DEFAULT_HOSTNAMES], defaultHostname: DEFAULT_HOSTNAME,
@@ -109,20 +140,15 @@ export class Store {
   }
 
   getValue<T>(key: string): T | null {
-    const row = this.db.query('SELECT value FROM preferences WHERE key = ?').get(key) as { value: string } | null;
-    return row ? JSON.parse(row.value) as T : null;
+    return this.preferences.get<T>(key);
   }
 
   setValue(key: string, value: unknown): void {
-    this.db.query('INSERT INTO preferences(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-      .run(key, JSON.stringify(value));
+    this.preferences.set(key, value);
   }
 
   settings(): Settings {
-    const settings = this.getValue<Settings>('settings')!;
-    // Older databases gain new defaults without rewriting other preferences.
-    const tunnelAllowedEmails = Array.isArray(settings.tunnelAllowedEmails) ? settings.tunnelAllowedEmails.filter(rule => typeof rule === 'string') : [];
-    return { ...settings, defaultSearchEngine: isSearchEngine(settings.defaultSearchEngine) ? settings.defaultSearchEngine : DEFAULT_SEARCH_ENGINE, tunnelAllowedEmails };
+    return readSettings(this.preferences)!;
   }
 
   close(): void {
