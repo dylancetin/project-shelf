@@ -5,20 +5,10 @@ import type { Context } from 'hono';
 import { StreamableHTTPTransport } from '@hono/mcp';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { LogLine, Project, RunMode } from '../shared/types';
-import type { TunnelState } from '../shared/tunnels';
 import type { AgentServers } from './agent-servers';
 import { MCP_ALLOWED_HOSTNAMES } from './config';
 import { ApiError } from './errors';
-
-interface McpProjects {
-  list(): Project[];
-  run(id: string, mode: RunMode): Promise<Project>;
-  logs(id: string): LogLine[];
-  /** The same open/close the dashboard's `/api/projects/:id/tunnel` routes run. */
-  tunnelOpen(id: string): Promise<{ project: Project; tunnel: TunnelState }>;
-  tunnelClose(id: string): Promise<Project>;
-}
+import type { ProjectService } from './projects';
 
 export function mcpCredential(dbPath: string): string {
   // Isolated in-memory test apps do not create host credentials.
@@ -47,7 +37,8 @@ export function authorizeMcp(request: Request, token: string, hostnames: string[
   if (Buffer.byteLength(supplied) !== Buffer.byteLength(expected) || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) throw new ApiError(401, 'MCP requires the local bearer credential');
 }
 
-export async function handleAgentMcp(c: Context, servers: AgentServers, projects: McpProjects) {
+/** The project tools call the same `ProjectService` methods as the dashboard's routes. */
+export async function handleAgentMcp(c: Context, servers: AgentServers, projects: ProjectService) {
   // A separate stateless server AND transport per request: two clients can use
   // the same JSON-RPC request ID without sharing pending-response maps.
   const server = new McpServer({ name: 'project-shelf-agent-servers', version: '1.5.0' });
@@ -111,7 +102,7 @@ export async function handleAgentMcp(c: Context, servers: AgentServers, projects
       mode: z.enum(['dev', 'build', 'prod']).default('dev'),
     },
     annotations: { readOnlyHint: false, idempotentHint: false },
-  }, ({ id, mode }) => result(async () => ({ project: await projects.run(id, mode) })));
+  }, ({ id, mode }) => result(async () => ({ project: await projects.start(id, mode) })));
   server.registerTool('project_logs', {
     title: 'Project logs',
     description: 'Read retained logs for a registered project, with line IDs, timestamps, and separate stdout/stderr/system streams. Returns an empty array before the first run. The buffer defaults to the last 500 lines, up to 4000 characters each, and is cleared when the panel restarts. Use an ID from projects_list, not an agent-server preview ID.',
@@ -124,7 +115,7 @@ export async function handleAgentMcp(c: Context, servers: AgentServers, projects
     inputSchema: { id: z.string().min(1).max(200).describe('Project ID returned by projects_list') },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, ({ id }) => result(async () => {
-    const { project, tunnel } = await projects.tunnelOpen(id);
+    const { project, tunnel } = await projects.openTunnel(id);
     return { url: tunnel.url, tunnel, project };
   }));
   server.registerTool('project_tunnel_close', {
@@ -132,7 +123,7 @@ export async function handleAgentMcp(c: Context, servers: AgentServers, projects
     description: 'Close a registered project\'s Cloudflare tunnel. Only when the user asks. Leaves the project running; reopening gives the same URL. Returns { project } with project.runtime.tunnel null. Closing a closed tunnel is safe.',
     inputSchema: { id: z.string().min(1).max(200).describe('Project ID returned by projects_list') },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-  }, ({ id }) => result(async () => ({ project: await projects.tunnelClose(id) })));
+  }, ({ id }) => result(async () => ({ project: await projects.closeTunnel(id) })));
   server.registerResource('agent-servers', 'shelf://agent-servers', { description: 'Current previews, readiness, URLs, IDs, owning T3 threads, log access, and each open Cloudflare tunnel (tunnel: null when closed)', mimeType: 'application/json' }, async uri => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(await servers.list()) }] }));
   server.registerResource('agent-server-logs', new ResourceTemplate('shelf://agent-servers/{id}/logs', { list: undefined }), { mimeType: 'text/plain', description: 'Last 150 journal lines (up to 64 KiB)' }, async (uri, variables) => ({ contents: [{ uri: uri.href, mimeType: 'text/plain', text: await servers.logs(String(variables.id)) }] }));
   const transport = new StreamableHTTPTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

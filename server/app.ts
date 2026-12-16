@@ -6,27 +6,26 @@ import { importBookmarks } from './bookmarks';
 import { TRUSTED_PANEL_ORIGIN } from './config';
 import { ApiError, errorMessage } from './errors';
 import { findLogos, serveLogo } from './logos';
-import { waitForDevelopment, type LaunchOptions } from './launch';
-import { confinedFile, copyProject } from './paths';
+import type { LaunchOptions } from './launch';
+import { confinedFile } from './paths';
 import { ProcessManager, type ProcessOptions } from './processes';
-import { projectView } from './project-view';
+import { ProjectService } from './projects';
 import { scanRoots } from './scanner';
 import { openSearchDescription, searchRedirect } from './search';
 import { Store, type ProjectData } from './store';
 import {
-  bookmarksInput, duplicateInput, emptyInput, object, projectInput, reorderInput, restartInput, settingsInput, startInput,
+  bookmarksInput, emptyInput, object, reorderInput, restartInput, settingsInput, startInput,
 } from './validation';
 import { AgentServers } from './agent-servers';
 import type { AgentSupervisor } from './agent-supervisor';
 import { authorizeMcp, handleAgentMcp, mcpCredential } from './agent-mcp';
 import type { T3Threads } from './t3-threads';
-import { projectTunnel, TunnelManager, type TunnelOptions } from './tunnels';
-import { tunnelPort } from '../shared/tunnels';
+import { TunnelManager, type TunnelOptions } from './tunnels';
 import { isLoopbackHostname } from '../shared/hostnames';
 import { effectivePort, resolveRuntimeTargets, type RuntimeTargetsResponse } from '../shared/runtime-targets';
 import { EXTENSION_BRIDGE_MARKER, EXTENSION_BRIDGE_MARKER_VALUE, EXTENSION_BRIDGE_PATH } from '../shared/extension-bridge';
 import { EMBED_PAGE, embedFramingPolicy } from './embed';
-import { TunnelAccessResolver, tunnelRules } from './tunnel-access';
+import { TunnelAccessResolver } from './tunnel-access';
 import { authGate, authRoutes, DeviceAuth, type AuthEnv, type DeviceAuthOptions } from './auth';
 
 const MAX_BODY = 5 * 1024 * 1024;
@@ -131,32 +130,18 @@ export async function createApp(options: AppOptions) {
   const accessResolver = (projects = store.list()) => new TunnelAccessResolver(projects, store.settings().tunnelAllowedEmails ?? []);
   const processes = new ProcessManager(options.processOptions);
   const agentServers = new AgentServers(store, options.agentSupervisor, options.t3Threads, tunnels, accessResolver);
+  let closing = false;
+  const projects = new ProjectService({ store, processes, tunnels, accessResolver, closing: () => closing, launchOptions: options.launchOptions });
   // Open tunnels follow their target's current port and effective access; a deleted target closes its tunnel.
   tunnels.target = key => {
     const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
     if (kind === 'agent') return agentServers.tunnelTarget(id);
-    const project = kind === 'project' ? store.get(id) : null;
-    if (!project || project.kind !== 'project') return null;
-    return { port: tunnelPort(project), rules: tunnelRules(accessResolver().fields(project).tunnelAccess!) };
+    return kind === 'project' ? projects.tunnelTarget(id) : null;
   };
   // Restore routes, DNS, access and the connector for tunnels left open before this start.
   void tunnels.reconcile();
-  /**
-   * Every Project the API returns passes through here, which adds the computed access fields and the tunnel.
-   * Pass `runtime` to report the state a start returned rather than the current one.
-   */
-  function view(data: ProjectData, runtime = processes.runtime(data.id), access = accessResolver().fields(data)) {
-    return projectView(data, runtime, tunnels.get(projectTunnel(data.id)), access);
-  }
-  /** All registrations in API shape, resolving tunnel access once for the whole list. */
-  function projectViews() {
-    const projects = store.list();
-    const access = accessResolver(projects);
-    return projects.map(project => view(project, undefined, access.fields(project)));
-  }
   const agentToken = mcpCredential(options.dbPath);
   let scanning: ReturnType<typeof scanRoots> | null = null;
-  let closing = false;
   let closePromise: Promise<void> | null = null;
   let threadCheck: Promise<void> | null = null;
   async function removeSettledAgentServers() {
@@ -173,25 +158,10 @@ export async function createApp(options: AppOptions) {
   }, options.agentThreadCheckMs) : null;
   threadTimer?.unref();
   const requests = new Set<Promise<Response>>();
-  const locks = new Map<string, Promise<unknown>>();
-
-  function requireProject(id: string): ProjectData {
-    const project = store.get(id);
-    if (!project) throw new ApiError(404, 'Project not found');
-    return project;
-  }
 
   function scan() {
     if (!scanning) scanning = scanRoots(store).finally(() => { scanning = null; });
     return scanning;
-  }
-
-  async function locked<T>(id: string, operation: () => Promise<T>): Promise<T> {
-    const previous = locks.get(id) ?? Promise.resolve();
-    const pending = previous.catch(() => {}).then(operation);
-    locks.set(id, pending);
-    try { return await pending; }
-    finally { if (locks.get(id) === pending) locks.delete(id); }
   }
 
   if (options.bootstrap !== false && !store.getValue('bootstrapComplete')) {
@@ -212,46 +182,6 @@ export async function createApp(options: AppOptions) {
       store.close();
       throw error;
     }
-  }
-
-  async function duplicate(source: ProjectData, value: Record<string, unknown>): Promise<Response> {
-    const input = duplicateInput(value, source.kind);
-    const name = input.name;
-    let directory = source.directory;
-    if (input.copyFiles) {
-      const slug = name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^[.-]+|[.-]+$/g, '') || 'project-copy';
-      directory = await copyProject(source.directory, input.directory ?? path.join(path.dirname(source.directory), slug));
-    } else if (input.directory !== undefined) {
-      directory = input.directory;
-    }
-    const result = await projectInput({ name, directory }, store.settings(), source);
-    const now = new Date().toISOString();
-    result.id = crypto.randomUUID();
-    result.createdAt = now;
-    result.updatedAt = now;
-    if (directory !== source.directory && !input.copyFiles) result.logo = '';
-    store.insert(result);
-    await tunnels.sync();
-    return json({ project: view(result) }, 201);
-  }
-
-  /** Opens (or re-applies) a running project's tunnel; shared by the dashboard route and the MCP. */
-  async function openProjectTunnel(id: string) {
-    const opening = await locked(id, async () => {
-      if (closing) throw new ApiError(503, 'The server is shutting down');
-      const project = requireProject(id);
-      if (project.kind !== 'project') throw new ApiError(400, 'Services are links and cannot be tunneled');
-      const runtime = processes.runtime(id);
-      const port = tunnelPort(project);
-      if (!port) throw new ApiError(400, 'Configure a project port or an address with a port before opening a tunnel');
-      // Opening needs a running server; an open tunnel (which outlives stops) can always re-apply its port and access.
-      if (!tunnels.get(projectTunnel(id)) && (runtime.status !== 'running' || runtime.mode === 'build')) throw new ApiError(409, 'Start development or production before opening a Cloudflare tunnel');
-      const rules = tunnelRules(accessResolver().fields(project).tunnelAccess!);
-      // Wrapped so the mutation lock is released while Cloudflare connects; Delete can still run.
-      return { ready: tunnels.open(projectTunnel(id), port, rules) };
-    });
-    const tunnel = await opening.ready;
-    return { project: view(requireProject(id)), tunnel };
   }
 
   const router = new Hono<AppEnv>({
@@ -283,25 +213,7 @@ export async function createApp(options: AppOptions) {
   router.all('/mcp', async c => {
     authorizeMcp(c.req.raw, agentToken, store.settings().hostnames);
     if (c.req.method !== 'POST') return json({ error: 'Stateless MCP accepts POST only' }, 405);
-    return handleAgentMcp(c, agentServers, {
-      list: projectViews,
-      // Share the HTTP mutation lock so a run cannot race project edits/deletion.
-      run: (id, mode) => locked(id, async () => {
-        if (closing) throw new ApiError(503, 'The server is shutting down');
-        const project = requireProject(id);
-        return view(project, await processes.start(project, mode));
-      }),
-      logs: id => {
-        requireProject(id);
-        return processes.logs(id);
-      },
-      tunnelOpen: openProjectTunnel,
-      tunnelClose: id => locked(id, async () => {
-        const project = requireProject(id);
-        await tunnels.close(projectTunnel(id));
-        return view(project);
-      }),
-    });
+    return handleAgentMcp(c, agentServers, projects);
   });
   router.get('/api/agent-servers', async () => json({ servers: await agentServers.list() }));
   router.post('/api/agent-servers/:id/restart', async c => json({ server: await agentServers.restart(c.req.param('id')) }));
@@ -328,24 +240,18 @@ export async function createApp(options: AppOptions) {
     const agentServersOnPort = await agentServers.list(effectivePort(page));
     const reached = new URL(c.req.url);
     const targets = resolveRuntimeTargets(page, {
-      projects: projectViews(),
+      projects: projects.list(),
       agentServers: agentServersOnPort,
       hostnames: store.settings().hostnames,
       panel: { port: c.env.panelPort ?? null, origins: [reached.origin, TRUSTED_PANEL_ORIGIN], loopback: isLoopbackHostname(reached.hostname) },
     });
     return json({ targets } satisfies RuntimeTargetsResponse);
   });
-  router.get('/api/projects', () => json({ projects: projectViews() }));
-  router.post('/api/projects', async c => {
-    const project = await projectInput(await body(c.req.raw), store.settings());
-    store.insert(project);
-    await tunnels.sync();
-    return json({ project: view(project) }, 201);
-  });
+  router.get('/api/projects', () => json({ projects: projects.list() }));
+  router.post('/api/projects', async c => json({ project: await projects.create(await body(c.req.raw)) }, 201));
   router.post('/api/projects/reorder', async c => {
     const { kind, ids, previousIds } = reorderInput(await body(c.req.raw));
-    store.reorder(kind, ids, previousIds);
-    return json({ projects: projectViews() });
+    return json({ projects: projects.reorder(kind, ids, previousIds) });
   });
   router.get('/api/settings', () => json({ settings: store.settings() }));
   router.patch('/api/settings', async c => {
@@ -373,92 +279,47 @@ export async function createApp(options: AppOptions) {
     await next();
   });
   router.post('/api/projects/:id/launch', async c => {
-    const id = c.get('projectId');
-    const request = c.req.raw;
-    emptyInput(await body(request), 'Launch does not accept any fields');
-    const launched = await locked(id, async () => {
-      if (closing) throw new ApiError(503, 'The server is shutting down');
-      if (request.signal.aborted) throw new ApiError(408, 'Opening the project was cancelled');
-      const project = requireProject(id);
-      if (project.kind !== 'project') throw new ApiError(400, 'Services are links and cannot be started');
-      if (!project.url && !project.port) throw new ApiError(400, 'Configure a project address or port in project details before opening it');
-      const runtime = processes.runtime(id);
-      if (processes.active(id)) {
-        if (runtime.mode !== 'dev' || runtime.status === 'stopping') {
-          throw new ApiError(409, 'Stop the current command in project details before opening development');
-        }
-        return view(project);
-      }
-      return view(project, await processes.start(project, 'dev'));
-    });
-    // Release the mutation lock while waiting, so Stop/Delete can still cancel
-    // a slow launch and concurrent opens reuse the same development process.
-    await waitForDevelopment(launched, processes, request.signal, () => closing, options.launchOptions);
-    return json({ project: view(requireProject(id)) });
+    emptyInput(await body(c.req.raw), 'Launch does not accept any fields');
+    return json({ project: await projects.launch(c.get('projectId'), c.req.raw.signal) });
   });
-
   router.post('/api/projects/:id/tunnel', async c => {
     emptyInput(await body(c.req.raw), 'Opening a tunnel does not accept any fields');
-    return json(await openProjectTunnel(c.get('projectId')));
+    return json(await projects.openTunnel(c.get('projectId')));
   });
 
   router.on('GET', projectRoutes, async (c, next) => {
-    c.set('project', requireProject(c.get('projectId')));
+    c.set('project', projects.get(c.get('projectId')));
     await next();
   });
-  router.on(['POST', 'PATCH', 'DELETE'], projectRoutes, async (c, next) => {
-    await locked(c.get('projectId'), async () => {
-      c.set('project', requireProject(c.get('projectId')));
-      await next();
-    });
-  });
-  router.get('/api/projects/:id/logs', c => json({ logs: processes.logs(c.get('projectId')) }));
+  router.get('/api/projects/:id/logs', c => json({ logs: projects.logs(c.get('projectId')) }));
   router.get('/api/projects/:id/logos', async c => json({ logos: await findLogos(c.get('project').directory, c.get('projectId')) }));
   router.get('/api/projects/:id/logo', c => {
     const project = c.get('project');
     return serveLogo(project.directory, new URL(c.req.url).searchParams.get('path') || project.logo);
   });
-  router.patch('/api/projects/:id', async c => {
-    const project = c.get('project');
-    const changed = await projectInput(await body(c.req.raw), store.settings(), project);
-    if (processes.active(project.id) && (changed.directory !== project.directory || changed.kind !== project.kind)) {
-      throw new ApiError(409, 'Stop the project before changing its directory or kind');
-    }
-    store.update(changed);
-    await tunnels.sync();
-    return json({ project: view(changed) });
-  });
+  // Mutations pass body readers: the service reads them under the per-id lock, after the 404 check.
+  router.patch('/api/projects/:id', async c => json({ project: await projects.update(c.get('projectId'), () => body(c.req.raw)) }));
   router.delete('/api/projects/:id', async c => {
-    const id = c.get('projectId');
-    await processes.stop(id);
-    // Deleting the registration is the user's explicit close; a Cloudflare failure keeps it.
-    await tunnels.forget(projectTunnel(id));
-    store.remove(id);
-    processes.forget(id);
-    await tunnels.sync();
+    await projects.delete(c.get('projectId'));
     return json({ ok: true });
   });
   router.post('/api/projects/:id/start', async c => {
-    const { mode } = startInput(await body(c.req.raw));
-    const project = c.get('project');
-    return json({ project: view(project, await processes.start(project, mode)) });
+    const mode = async () => startInput(await body(c.req.raw)).mode;
+    return json({ project: await projects.start(c.get('projectId'), mode) });
   });
-  router.post('/api/projects/:id/stop', async c => {
-    await processes.stop(c.get('projectId'));
-    return json({ project: view(c.get('project')) });
-  });
+  router.post('/api/projects/:id/stop', async c => json({ project: await projects.stop(c.get('projectId')) }));
   router.post('/api/projects/:id/restart', async c => {
     const request = c.req.raw;
-    const input = request.body === null && !request.headers.has('content-type') ? {} : await body(request);
-    const project = c.get('project');
-    return json({ project: view(project, await processes.restart(project, restartInput(input).mode)) });
+    // Read and validated before the service stops anything.
+    const mode = async () => restartInput(request.body === null && !request.headers.has('content-type') ? {} : await body(request)).mode;
+    return json({ project: await projects.restart(c.get('projectId'), mode) });
   });
-  router.delete('/api/projects/:id/tunnel', async c => {
-    await tunnels.close(projectTunnel(c.get('projectId')));
-    return json({ project: view(c.get('project')) });
+  router.delete('/api/projects/:id/tunnel', async c => json({ project: await projects.closeTunnel(c.get('projectId')) }));
+  router.post('/api/projects/:id/duplicate', async c => json({ project: await projects.duplicate(c.get('projectId'), () => body(c.req.raw)) }, 201));
+  router.on(['POST', 'PATCH', 'DELETE'], projectRoutes, c => {
+    projects.get(c.get('projectId'));
+    throw new ApiError(405, 'Method not allowed');
   });
-  router.post('/api/projects/:id/duplicate', async c => duplicate(c.get('project'), await body(c.req.raw)));
-  router.on(['POST', 'PATCH', 'DELETE'], projectRoutes, () => { throw new ApiError(405, 'Method not allowed'); });
 
   router.notFound(c => {
     if (c.req.path === '/api' || c.req.path.startsWith('/api/')) throw new ApiError(404, 'API route not found');
@@ -491,7 +352,7 @@ export async function createApp(options: AppOptions) {
     return closePromise;
   }
 
-  return { fetch, close, store, processes, agentServers, tunnels, auth };
+  return { fetch, close, store, processes, projects, agentServers, tunnels, auth };
 }
 
 /** The parts of Bun's Server the app reads: the listener port and the client address. */
