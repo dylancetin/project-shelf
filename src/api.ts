@@ -1,6 +1,5 @@
 import type { Project, ProjectKind, RunMode, Settings, ScanResult, LogoFile, LogLine } from '../shared/types';
 import { shelfPlatform } from './platform';
-import { projectUrl } from '../shared/projects';
 import type { AgentServer } from '../shared/agent-servers';
 import type { TunnelState } from '../shared/tunnels';
 import type { RuntimeTargetsResponse } from '../shared/runtime-targets';
@@ -79,26 +78,6 @@ export const api = {
   importBookmarks: (html: string, localOnly: boolean) => request<{ added: number; skipped: number }>('/bookmarks/import', body({ html, localOnly })),
 };
 
-export function urlLabel(project: Project): string {
-  const value = projectUrl(project);
-  if (!value) return 'No address configured';
-  try {
-    const url = new URL(value);
-    return `${url.host}${url.pathname === '/' ? '' : url.pathname}`;
-  } catch { return value; }
-}
-
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
-}
-
-export function sourceLabel(source: string) {
-  if (!source) return 'Manually added';
-  if (source === 'manual') return 'Manually added';
-  if (/bookmark/i.test(source)) return 'Services';
-  if (/nightly/i.test(source)) return 'T3 Nightly';
-  if (/\.t3\/|^t3$/i.test(source)) return 'T3 projects';
-  if (/workspace/i.test(source)) return 'Workspace';
-  if (source === 'scan') return 'Discovered';
-  return source.split('/').filter(Boolean).pop() || source;
 }

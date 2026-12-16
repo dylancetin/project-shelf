@@ -1,5 +1,6 @@
 import type { Project } from '../shared/types';
-import { isActive, sourceLabel } from './api';
+import { isActive } from './api';
+import { sourceLabel } from './project-labels';
 
 /** Manage collections. Hidden entries appear only in `hidden`. */
 export type View = 'all' | 'running' | 'favorites' | 'services' | 'hidden';

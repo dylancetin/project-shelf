@@ -58,14 +58,15 @@ The smoke script accepts a different base URL: `bun scripts/smoke.ts http://127.
 | `shared/auth.ts`, `server/auth.ts`, `scripts/pair.ts` | Device pairing: contract and route table, the `DeviceAuth` store (sessions, pairing codes, `pairingRequired`), the gate middleware and `/api/auth` routes, and the `bun run pair` recovery CLI sharing the same module |
 | `shared/agent-servers.ts`, `server/agent-servers.ts`, `server/agent-mcp.ts`, `server/t3-threads.ts` | The wire `AgentServer` DTO (declared field by field, independent of storage) and `agentServerView`, the one row-to-DTO mapping every HTTP/MCP response uses; agent preview units and the non-overlapping settled-thread cleanup timer (`startSettledCleanup`), MCP tools (project tools take the `ProjectService`), and read-only T3 Code thread ownership/auto-removal |
 | `embed.html`, `src/embed/**` | The framed controls page (`/embed.html?surface=bubble\|popup&url=<origin>`): bubble, per-runtime Controls/Logs panel, settings popover, popup runtime list. Talks to its host only through `shared/embed.ts`; `model.ts` holds the pure frame state and log view helpers (clear marks, filtering) |
-| `src/api.ts` | Browser API client, instance URL construction, shared UI helpers |
+| `src/api.ts` | Browser API client (transport, `errorMessage`, pairing errors) and the `shared/projects.ts` re-exports; part of the embed kit, so no dashboard display copy |
+| `src/project-labels.ts`, `src/project-links.tsx` | Dashboard-only display labels (`urlLabel`, `sourceLabel`) and project link widgets (`ProjectLink`, `OpenLink`, `HostnameSelect`, `OpenProject`) that read the connection context; kept out of the embed kit files |
 | `src/App.tsx` | Dashboard shell: hash routing, navigation drawer, topbar, banners, dialogs, and the Manage filter/layout state (composition only) |
 | `src/ManageView.tsx` | The Manage screen: page heading, collection tabs, toolbar, source/sort filters, the sortable project card grid (`ProjectCard`), empty states and footer; state lives in the shell and arrives as props |
 | `src/useShelfData.ts`, `src/shelf-filter.ts` | Project/settings polling with offline snapshot; pure Manage collection filtering, counts and sources |
 | `src/useProjectActions.ts`, `src/reorder.ts` | Launch-then-open (same tab or pop-up placeholder, aborted on unmount), edits, run commands, scans, and shelf-order saving with refresh rollback; the pure drag `reorderPlan` shared by Home and Manage |
 | `src/Launcher.tsx`, `src/launcher.css` | Compact Home destinations, grouping, keyboard search, new-tab layout |
 | `src/*Dialog.tsx`, `src/DetailsSheet.tsx` | Add/settings flows and project management |
-| `src/components.tsx`, `src/styles.css` | Reusable UI primitives and visual system |
+| `src/components.tsx`, `src/styles.css` | Reusable UI primitives (shared with `/embed.html`) and visual system |
 | `tests/` | Bun tests using disposable directories and processes |
 | `scripts/smoke.ts` | End-to-end API checks with cleanup |
 | `deploy/project-shelf.service` | User systemd service for this checkout |

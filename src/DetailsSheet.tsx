@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Play, Stop, Hammer, RocketLaunch, Star, Copy, Trash, FolderOpen, Image, Check, TerminalWindow, ArrowClockwise, DownloadSimple, ArrowDown, CaretRight, Eye, EyeSlash } from '@phosphor-icons/react';
 import type { Project, Settings, RunMode, LogoFile, LogLine } from '../shared/types';
 import { api, errorMessage, isActive } from './api';
-import { Dialog, ErrorNotice, Field, HostnameSelect, IconButton, OpenLink, ProjectAvatar, Spinner, Status, type OpenProject } from './components';
+import { Dialog, ErrorNotice, Field, IconButton, ProjectAvatar, Spinner, Status } from './components';
+import { HostnameSelect, OpenLink, type OpenProject } from './project-links';
 import { useServerAvailable } from './connection';
 import { parseTunnelAccess, projectTunnelAccess, tunnelAccessStale, type TunnelAccessMode } from '../shared/tunnels';
 import { staleWords, TunnelStaleNotice, useTunnelActions } from './Tunnel';
