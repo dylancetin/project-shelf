@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isActiveStatus, projectUrl } from '../shared/projects';
+import { isActiveStatus, MANAGE_PROJECT_HASH, manageProjectHash, manageProjectHref, projectUrl } from '../shared/projects';
 import { projectPageOrigins } from '../shared/runtime-targets';
 import { projectTunnelAccess } from '../shared/tunnels';
 import type { TunnelAccess } from '../shared/tunnels';
@@ -46,5 +46,16 @@ describe('projectTunnelAccess', () => {
 
   test('services have no tunnel access', () => {
     expect(projectTunnelAccess({ kind: 'service', tunnelAllowedEmails: ['b@example.com'] })).toBeNull();
+  });
+});
+
+describe('manage project links', () => {
+  test('encode the id, and the dashboard route parses it back', () => {
+    const id = 'a b/c?d#e%f';
+    expect(manageProjectHash(id)).toBe('#manage/project/a%20b%2Fc%3Fd%23e%25f');
+    expect(manageProjectHref(id)).toBe('/#manage/project/a%20b%2Fc%3Fd%23e%25f');
+    const encoded = MANAGE_PROJECT_HASH.exec(manageProjectHash(id))?.[1];
+    expect(encoded && decodeURIComponent(encoded)).toBe(id);
+    expect(MANAGE_PROJECT_HASH.test('#manage/project/')).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SquaresFour, Play, Star, GlobeHemisphereWest, GearSix, List, HardDrives, House, EyeSlash } from '@phosphor-icons/react';
+import { MANAGE_PROJECT_HASH } from '../shared/projects';
 import type { ProjectKind } from '../shared/types';
 import { errorMessage, projectUrl } from './api';
 import { Dialog, ErrorNotice, IconButton, ProjectAvatar, ShelfMark, Toast } from './components';
@@ -19,18 +20,16 @@ import { ManageHeading, ManageView, viewHref, viewNames } from './ManageView';
 
 type Route = 'home' | View;
 
-const PROJECT_HASH = /^#manage\/project\/([^/?]+)$/;
-
 /** `#manage/project/<id>` opens that project's details over All projects; the embedded controls link here. */
 function readProjectId(): string | null {
-  const id = PROJECT_HASH.exec(window.location.hash)?.[1];
+  const id = MANAGE_PROJECT_HASH.exec(window.location.hash)?.[1];
   if (!id) return null;
   try { return decodeURIComponent(id); } catch { return null; }
 }
 
 function readRoute(): Route {
   const hash = window.location.hash;
-  if (hash === '#manage' || PROJECT_HASH.test(hash)) return 'all';
+  if (hash === '#manage' || MANAGE_PROJECT_HASH.test(hash)) return 'all';
   const view = hash.replace(/^#manage\//, '');
   return ['running', 'favorites', 'services', 'hidden'].includes(view) ? view as View : 'home';
 }
@@ -96,7 +95,7 @@ function Shelf() {
   const closeDetails = () => {
     setSelectedId(null);
     // Leave the deep link, or a reload would reopen the sheet that was just closed.
-    if (PROJECT_HASH.test(window.location.hash)) window.history.replaceState(null, '', '#manage');
+    if (MANAGE_PROJECT_HASH.test(window.location.hash)) window.history.replaceState(null, '', '#manage');
   };
   const navIcons = { all: SquaresFour, running: Play, favorites: Star, services: GlobeHemisphereWest, hidden: EyeSlash };
 

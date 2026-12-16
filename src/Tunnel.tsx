@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowClockwise, ArrowUpRight, Cloud, CloudWarning, Copy, GlobeSimple, LockSimple, Warning } from '@phosphor-icons/react';
 import { describeTunnelAccess, describeTunnelSource, tunnelAccessStale, type TunnelAccess, type TunnelState } from '../shared/tunnels';
+import { manageProjectHash, manageProjectHref } from '../shared/projects';
 import { errorMessage } from './api';
 import { copyText, copyWhenReady } from './clipboard';
 import { IconButton, Spinner, Toast } from './components';
@@ -176,9 +177,9 @@ export function TunnelAccessLine({ access, tunnel, ownerId, newTab = false, link
   const caution = Boolean(tunnel) && !rules.length;
   const Icon = rules.length ? LockSimple : GlobeSimple;
   const full = rules.length ? `Allowed through Cloudflare Access (one-time PIN):\n${rules.join('\n')}\n${source}` : `Anyone with the link · ${source}`;
-  const href = id ? `/#manage/project/${encodeURIComponent(id)}` : null;
+  const href = id ? (newTab ? manageProjectHref(id) : manageProjectHash(id)) : null;
   const from = href
-    ? <a href={newTab ? href : href.slice(1)} target={newTab ? '_blank' : undefined} rel={newTab ? 'noreferrer' : undefined}>{source}{newTab && <ArrowUpRight size={10} weight="bold" aria-hidden="true" />}</a>
+    ? <a href={href} target={newTab ? '_blank' : undefined} rel={newTab ? 'noreferrer' : undefined}>{source}{newTab && <ArrowUpRight size={10} weight="bold" aria-hidden="true" />}</a>
     : source;
   const short = rules.length > 1 ? `${rules[0]} +${rules.length - 1}` : who;
   return <span className={`tunnel-access-line${caution ? ' is-caution' : ''}${compact ? ' is-compact' : ''} ${className}`} title={full}>

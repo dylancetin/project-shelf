@@ -1,5 +1,6 @@
 import { Fragment, useId, type Ref } from 'react';
 import { ArrowUpRight, GlobeSimple, LockSimple } from '@phosphor-icons/react';
+import { manageProjectHash } from '../shared/projects';
 import { MAX_TUNNEL_ALLOWED_EMAILS, parseTunnelAccess, type TunnelAccess, type TunnelAccessMode, type TunnelAccessRef } from '../shared/tunnels';
 import type { Project } from '../shared/types';
 
@@ -30,7 +31,7 @@ function EntryLinks({ refs, linkable }: { refs: readonly TunnelAccessRef[]; link
   return <>{refs.map((ref, index) => <Fragment key={ref.id}>
     {index > 0 && (index === refs.length - 1 ? ' and ' : ', ')}
     {linkable
-      ? <a href={`#manage/project/${encodeURIComponent(ref.id)}`} title={`Open ${ref.name} in Manage`}>{ref.name}<ArrowUpRight size={11} weight="bold" aria-hidden="true" /></a>
+      ? <a href={manageProjectHash(ref.id)} title={`Open ${ref.name} in Manage`}>{ref.name}<ArrowUpRight size={11} weight="bold" aria-hidden="true" /></a>
       : <span>{ref.name}</span>}
   </Fragment>)}</>;
 }

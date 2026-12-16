@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowSquareOut, ArrowClockwise, Hammer, Play, RocketLaunch, Stop, Trash } from '@phosphor-icons/react';
 import type { AgentServer } from '../../shared/agent-servers';
+import { manageProjectHref } from '../../shared/projects';
 import type { RuntimeTarget } from '../../shared/runtime-targets';
 import { tunnelAccessStale, tunnelPort } from '../../shared/tunnels';
 import type { Project, RunMode } from '../../shared/types';
@@ -92,7 +93,7 @@ function ProjectControls({ project, hostnames, pageHost, onChanged }: ControlsPr
       }}
       onClose={async () => changed((await api.closeTunnel(project.id)).project)} />
     <HostLinks view={view} active={active} hostnames={hostnames} pageHost={pageHost} />
-    <a className="button embed-manage-link" href={`/#manage/project/${encodeURIComponent(project.id)}`} target="_blank" rel="noreferrer">
+    <a className="button embed-manage-link" href={manageProjectHref(project.id)} target="_blank" rel="noreferrer">
       <ArrowSquareOut size={15} aria-hidden="true" />Open in Manage
     </a>
     {transitional && <span className="sr-only" role="status">{status === 'starting' ? 'Starting' : 'Stopping'} {project.name}</span>}
