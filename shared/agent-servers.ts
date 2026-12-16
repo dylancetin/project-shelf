@@ -1,22 +1,5 @@
 import type { TunnelAccess, TunnelAccessRef, TunnelState } from './tunnels';
 
-export interface AgentServerRecord {
-  id: string;
-  machineId: string;
-  name: string;
-  cwd: string;
-  command: string;
-  port: number;
-  unit: string;
-  createdAt: string;
-  requestKey: string;
-  /** T3 Code thread that started the preview. Absent on records created before thread ownership. */
-  threadId?: string;
-  launchError?: string;
-  /** Set when a user or agent stopped the preview on purpose (POST /api/agent-servers/:id/stop, MCP `stop`); cleared by restart. */
-  stoppedAt?: string;
-}
-
 /**
  * `snoozed`: a future wake time is set (this outranks settled); `missing`: the thread row is gone;
  * `unavailable`: T3 Code's state could not be read. None of these removes the preview.
@@ -34,7 +17,30 @@ export interface AgentServerThread {
   link: string | null;
 }
 
-export interface AgentServer extends AgentServerRecord {
+/**
+ * The wire shape of an agent preview (GET /api/agent-servers, add/stop/restart, MCP tools and
+ * `shelf://agent-servers`). Declared on its own: the server's storage row is mapped into it
+ * field by field (`agentServerView` in server/agent-servers.ts), so a storage change never
+ * changes the API silently.
+ */
+export interface AgentServer {
+  id: string;
+  /** Kept for API compatibility: the panel installation that owns the preview. */
+  machineId: string;
+  name: string;
+  cwd: string;
+  command: string;
+  port: number;
+  /** Kept for API compatibility: the preview's systemd user unit. */
+  unit: string;
+  createdAt: string;
+  /** Kept for API compatibility: the idempotency ledger key that created the preview. */
+  requestKey: string;
+  /** T3 Code thread that started the preview. Absent on previews created before thread ownership. */
+  threadId?: string;
+  launchError?: string;
+  /** Set when a user or agent stopped the preview on purpose; cleared by restart. */
+  stoppedAt?: string;
   machine: string;
   pid: number | null;
   status: 'starting' | 'running' | 'stopping' | 'stopped' | 'failed' | 'unknown';

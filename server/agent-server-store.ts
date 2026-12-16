@@ -1,5 +1,25 @@
 import type { Database } from 'bun:sqlite';
-import type { AgentServerRecord } from '../shared/agent-servers';
+
+/**
+ * A preview's persisted row (the JSON in `agent_servers.data`). Server-only: responses are built
+ * from it by `agentServerView` in agent-servers.ts.
+ */
+export interface AgentServerRecord {
+  id: string;
+  machineId: string;
+  name: string;
+  cwd: string;
+  command: string;
+  port: number;
+  unit: string;
+  createdAt: string;
+  requestKey: string;
+  /** T3 Code thread that started the preview. Absent on records created before thread ownership. */
+  threadId?: string;
+  launchError?: string;
+  /** Set when a user or agent stopped the preview on purpose (POST /api/agent-servers/:id/stop, MCP `stop`); cleared by restart. */
+  stoppedAt?: string;
+}
 
 /**
  * The `agent_servers` records and the `agent_server_requests` idempotency ledger: their only

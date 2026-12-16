@@ -2,8 +2,8 @@ import { createHash, randomInt } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import path from 'node:path';
-import type { AddAgentServer, AgentServer, AgentServerRecord, AgentServerThread } from '../shared/agent-servers';
-import type { AgentServerStore } from './agent-server-store';
+import type { AddAgentServer, AgentServer, AgentServerThread } from '../shared/agent-servers';
+import type { AgentServerRecord, AgentServerStore } from './agent-server-store';
 import { ApiError, errorMessage } from './errors';
 import type { Store } from './store';
 import { SystemdAgentSupervisor, type AgentSupervisor } from './agent-supervisor';
@@ -16,6 +16,24 @@ const INACTIVE_THREADS = new Set<AgentServerThread['status']>(['settled', 'archi
 // Snoozed threads keep their previews and may start new ones.
 const LIVE_THREADS = new Set<AgentServerThread['status']>(['active', 'snoozed']);
 export const STOPPED_BY_REQUEST = 'Stopped by request; start it to run again';
+
+/** What `AgentServers.view` derives for a preview at request time (runtime, thread, tunnel, access). */
+export type AgentServerRuntime = Pick<AgentServer, 'machine' | 'pid' | 'status' | 'diagnostic' | 'ready' | 'url' | 'logsUrl' | 'thread' | 'tunnel' | 'tunnelAccess' | 'owner'>;
+
+/**
+ * The one mapping from a stored preview row to the wire `AgentServer`; every HTTP and MCP
+ * response goes through it. Fields are listed explicitly in the response's key order, so new
+ * storage columns never leak into the API. Optional record fields stay absent when unset.
+ */
+export function agentServerView(record: AgentServerRecord, runtime: AgentServerRuntime): AgentServer {
+  return { id: record.id, machineId: record.machineId, name: record.name, cwd: record.cwd, command: record.command, port: record.port,
+    unit: record.unit, createdAt: record.createdAt, requestKey: record.requestKey,
+    ...(record.threadId === undefined ? {} : { threadId: record.threadId }),
+    ...(record.launchError === undefined ? {} : { launchError: record.launchError }),
+    ...(record.stoppedAt === undefined ? {} : { stoppedAt: record.stoppedAt }),
+    machine: runtime.machine, pid: runtime.pid, status: runtime.status, diagnostic: runtime.diagnostic, ready: runtime.ready,
+    url: runtime.url, logsUrl: runtime.logsUrl, thread: runtime.thread, tunnel: runtime.tunnel, tunnelAccess: runtime.tunnelAccess, owner: runtime.owner };
+}
 
 // Shared by app instances in this process. SQLite's unique port index also
 // reserves ports across processes; there is no check-then-insert allocation race.
@@ -82,12 +100,12 @@ export class AgentServers {
     let ready = false;
     try { state = await this.supervisor.state(record); ready = state.status === 'running' && await this.supervisor.ready(record, state); }
     catch (error) { state = { status: 'unknown' as const, pid: null, diagnostic: String(error) }; }
-    return { ...record, machine: this.machine.name, pid: state.pid, status: state.status,
+    return agentServerView(record, { machine: this.machine.name, pid: state.pid, status: state.status,
       diagnostic: record.launchError || (record.stoppedAt && state.status === 'stopped' ? STOPPED_BY_REQUEST
         : `${state.diagnostic}${!ready && state.status === 'running' ? '; waiting for an owned HTTP listener on the assigned port, bound to 0.0.0.0' : ''}`), ready,
       url: `http://${this.store.settings().defaultHostname || this.machine.name}:${record.port}/`, logsUrl: `/api/agent-servers/${record.id}/logs`,
       thread: this.threadView(record, threads), tunnel: this.tunnels?.get(agentTunnel(record.id)) ?? null,
-      tunnelAccess: access.resolveDirectory(record.cwd), owner: access.owner(record.cwd) };
+      tunnelAccess: access.resolveDirectory(record.cwd), owner: access.owner(record.cwd) });
   }
   /** One preview in API shape; 404 when unknown. */
   async get(id: string) { return this.view(this.require(id)); }

@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { AgentSupervisor, UnitState } from '../server/agent-supervisor';
 import type { ProjectData } from '../server/store';
 import type { T3Threads } from '../server/t3-threads';
-import type { AgentServerRecord } from '../shared/agent-servers';
+import type { AgentServerRecord } from '../server/agent-server-store';
 
 export async function fixture(): Promise<string> {
   await mkdir('/tmp/opencode', { recursive: true });

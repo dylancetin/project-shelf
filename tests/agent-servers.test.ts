@@ -6,7 +6,7 @@ import { AgentServers, STOPPED_BY_REQUEST } from '../server/agent-servers';
 import { agentEnvironment, SystemdAgentSupervisor, type AgentSupervisor, type UnitState } from '../server/agent-supervisor';
 import { Store } from '../server/store';
 import { T3StateThreads } from '../server/t3-threads';
-import type { AgentServerRecord } from '../shared/agent-servers';
+import type { AgentServerRecord } from '../server/agent-server-store';
 import { cleanup, FakeCloudflare, files, fixture, processAlive, until } from './helpers';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -439,6 +439,47 @@ test('official MCP HTTP client initializes, calls tools and reads resources', as
     await client.callTool({ name: 'delete', arguments: { id: server.id } });
     expect((await app.agentServers.list()).length).toBe(0);
   } finally { await client.close(); await http.stop(true); await app.close(); await cleanup(root); }
+});
+
+// The wire DTO is mapped from the storage row field by field; every HTTP and MCP response must
+// keep exactly this key set and order (optional record fields only when set).
+test('agent preview responses keep their exact JSON keys over HTTP and MCP', async () => {
+  const root = await fixture(); const supervisor = new MockSupervisor(); const t3 = await t3Fixture(root);
+  const app = await createApp({ dbPath: `${root}/panel.sqlite`, bootstrap: false, agentSupervisor: supervisor, t3Threads: t3.threads });
+  const record = ['id', 'machineId', 'name', 'cwd', 'command', 'port', 'unit', 'createdAt', 'requestKey'];
+  const runtime = ['machine', 'pid', 'status', 'diagnostic', 'ready', 'url', 'logsUrl', 'thread', 'tunnel', 'tunnelAccess', 'owner'];
+  const keys = (...optional: string[]) => [...record, ...optional, ...runtime];
+  try {
+    const credential = JSON.parse(await readFile(`${root}/panel.sqlite.mcp.json`, 'utf8')).bearerToken;
+    const mcp = async (method: string, params: object) => (await (await app.fetch(new Request('http://127.0.0.1:4958/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${credential}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }))).json()).result;
+    const tool = async (name: string, args: object) => JSON.parse((await mcp('tools/call', { name, arguments: args })).content[0].text);
+    const http = async (path: string, method = 'GET') => (await app.fetch(new Request(`http://127.0.0.1:4958${path}`, { method, headers: { Origin: 'http://127.0.0.1:4958' } }))).json();
+
+    const added = await tool('add', { name: 'Keys', cwd: root, command: 'fixture', threadId: THREAD });
+    expect(Object.keys(added)).toEqual(keys('threadId'));
+    expect(Object.keys((await http('/api/agent-servers')).servers[0])).toEqual(keys('threadId'));
+    const listed = JSON.parse((await mcp('resources/read', { uri: 'shelf://agent-servers' })).contents[0].text);
+    expect(Object.keys(listed[0])).toEqual(keys('threadId'));
+    expect(Object.keys((await http(`/api/agent-servers/${added.id}/stop`, 'POST')).server)).toEqual(keys('threadId', 'stoppedAt'));
+    expect(Object.keys(await tool('stop', { id: added.id }))).toEqual(keys('threadId', 'stoppedAt'));
+    expect(Object.keys((await http(`/api/agent-servers/${added.id}/restart`, 'POST')).server)).toEqual(keys('threadId'));
+    expect(Object.keys(await tool('restart', { id: added.id }))).toEqual(keys('threadId'));
+
+    supervisor.failStart = true;
+    expect((await mcp('tools/call', { name: 'add', arguments: { name: 'Broken', cwd: root, command: 'fixture', threadId: THREAD } })).isError).toBe(true);
+    const failed = (await http('/api/agent-servers')).servers.find((server: { name: string }) => server.name === 'Broken');
+    expect(Object.keys(failed)).toEqual(keys('threadId', 'launchError'));
+
+    // A record from before thread ownership has no threadId, and the response has none either.
+    const legacyId = crypto.randomUUID();
+    const used = (await app.agentServers.list()).map(server => server.port);
+    const legacy = { id: legacyId, machineId: app.agentServers.machine.id, name: 'Legacy', cwd: root, command: 'fixture', port: [5999, 5998, 5997].find(port => !used.includes(port))!,
+      unit: `project-shelf-agent-${legacyId}.service`, createdAt: new Date().toISOString(), requestKey: `explicit:legacy-${legacyId}` };
+    app.store.database.query('INSERT INTO agent_servers VALUES (?, ?, ?, ?)').run(legacy.id, legacy.requestKey, legacy.port, JSON.stringify(legacy));
+    const legacyView = (await http('/api/agent-servers')).servers.find((server: { id: string }) => server.id === legacyId);
+    expect(Object.keys(legacyView)).toEqual(keys());
+    expect(legacyView).toMatchObject({ ...legacy, thread: null });
+  } finally { await app.close(); await cleanup(root); }
 });
 
 // Explicit opt-in: starts only disposable fixture commands, never user projects.

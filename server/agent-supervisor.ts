@@ -1,5 +1,6 @@
 import { readdir, readFile, readlink } from 'node:fs/promises';
-import type { AgentServerRecord, AgentServer } from '../shared/agent-servers';
+import type { AgentServer } from '../shared/agent-servers';
+import type { AgentServerRecord } from './agent-server-store';
 
 export interface UnitState {
   status: AgentServer['status'];
