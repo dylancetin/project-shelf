@@ -1,3 +1,5 @@
+import type { Project } from './types';
+
 /**
  * A persistent Cloudflare tunnel hostname (for example `https://quiet-amber-falcon-tunnel.taylan.tr`)
  * routed to a project's or agent preview's local port through the panel's named tunnel. It stays
@@ -96,6 +98,17 @@ export function parseTunnelAccess(text: string): { rules: string[]; invalid: str
 export function describeTunnelAccess(allowedEmails: readonly string[] | undefined): string {
   if (!allowedEmails?.length) return 'anyone with the link';
   return allowedEmails.length === 1 ? allowedEmails[0]! : `${allowedEmails[0]} and ${allowedEmails.length - 1} more`;
+}
+
+/**
+ * Effective access for a project's tunnels. Servers that predate layered access only send the
+ * project's own list, so that list (or nothing, meaning anyone with the link) stands in for it.
+ */
+export function projectTunnelAccess(project: Pick<Project, 'kind' | 'tunnelAccess' | 'tunnelAllowedEmails'>): TunnelAccess | null {
+  if (project.kind !== 'project') return null;
+  if (project.tunnelAccess) return project.tunnelAccess;
+  const own = project.tunnelAllowedEmails ?? [];
+  return { allowedEmails: own, source: own.length ? 'own' : 'none', from: [] };
 }
 
 /** Local port a project tunnel connects to: the configured port, else an explicit port in its address. */

@@ -2,7 +2,6 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowClockwise, ArrowUpRight, Cloud, CloudWarning, Copy, GlobeSimple, LockSimple, Warning } from '@phosphor-icons/react';
 import { describeTunnelAccess, describeTunnelSource, tunnelAccessStale, type TunnelAccess, type TunnelState } from '../shared/tunnels';
-import type { Project } from '../shared/types';
 import { errorMessage } from './api';
 import { copyText, copyWhenReady } from './clipboard';
 import { IconButton, Spinner, Toast } from './components';
@@ -11,17 +10,6 @@ type Notice = { tone: 'success' | 'error'; message: string; url?: string; copied
 export type TunnelPending = 'opening' | 'closing' | 'reopening' | null;
 
 const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
-
-/**
- * Effective access for a project's tunnels. Servers that predate layered access only send the
- * project's own list, so that list (or nothing, meaning anyone with the link) stands in for it.
- */
-export function projectTunnelAccess(project: Pick<Project, 'kind' | 'tunnelAccess' | 'tunnelAllowedEmails'>): TunnelAccess | null {
-  if (project.kind !== 'project') return null;
-  if (project.tunnelAccess) return project.tunnelAccess;
-  const own = project.tunnelAllowedEmails ?? [];
-  return { allowedEmails: own, source: own.length ? 'own' : 'none', from: [] };
-}
 
 /** "Only you@example.com can open it" / "Anyone with the link can open it". */
 function whoCanOpen(rules: readonly string[]): string {

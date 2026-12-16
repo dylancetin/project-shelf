@@ -2,7 +2,8 @@ import type { EmbedLayout, EmbedSurface } from '../../shared/embed';
 import { serverAliases } from '../../shared/hostnames';
 import type { LogEntry } from '../../shared/logs';
 import type { RuntimeTarget } from '../../shared/runtime-targets';
-import { tunnelPort, type TunnelAccess, type TunnelState } from '../../shared/tunnels';
+import { isActiveStatus, projectUrl } from '../../shared/projects';
+import { projectTunnelAccess, tunnelPort, type TunnelAccess, type TunnelState } from '../../shared/tunnels';
 import type { LogLine, Project, RunMode } from '../../shared/types';
 
 export type TargetKey = string;
@@ -58,9 +59,8 @@ export function layoutFor(surface: EmbedSurface, screen: EmbedScreen, view: Pane
   return screen.kind === 'controls' ? (view.kind === 'panel' ? 'panel' : 'bubble') : 'hidden';
 }
 
-const isActivePhase = (phase: Phase) => phase === 'running' || phase === 'starting' || phase === 'stopping';
 /** What the popup lists when nothing serves the tab: running projects, and agent previews that are up or in trouble. */
-export const isListed = (target: RuntimeTarget) => target.kind === 'agent' ? target.server.status !== 'stopped' : isActivePhase(target.project.runtime.status);
+export const isListed = (target: RuntimeTarget) => target.kind === 'agent' ? target.server.status !== 'stopped' : isActiveStatus(target.project.runtime.status);
 
 export interface TargetView {
   key: TargetKey;
@@ -96,8 +96,8 @@ export function describeTarget(target: RuntimeTarget): TargetView {
       key: targetKey(target), kind: 'project', id: project.id, name: project.name, phase: runtime.status,
       statusLabel: runtime.status === 'running' && runtime.mode === 'build' ? 'Building' : PHASE_LABEL[runtime.status],
       mode: runtime.mode, port: tunnelPort(project), pid: runtime.pid, startedAt: runtime.startedAt, exitCode: runtime.exitCode,
-      tunnel: runtime.tunnel ?? null, address: projectAddress(project), avatar: project,
-      access: project.tunnelAccess ?? (project.kind === 'project' ? ownAccess(project.tunnelAllowedEmails ?? []) : null), ownerId: project.id,
+      tunnel: runtime.tunnel ?? null, address: projectUrl(project), avatar: project,
+      access: projectTunnelAccess(project), ownerId: project.id,
     };
   }
   const { server } = target;
@@ -111,22 +111,6 @@ export function describeTarget(target: RuntimeTarget): TargetView {
     access: server.tunnelAccess ?? null, ownerId: server.owner?.id ?? null,
     avatar: { id: server.id, name: server.name, logo: '', kind: 'project', url: server.url },
   };
-}
-
-/** Older servers only send a project's own list; it stands in for the effective access. */
-function ownAccess(rules: string[]): TunnelAccess {
-  return { allowedEmails: rules, source: rules.length ? 'own' : 'none', from: [] };
-}
-
-/** The project's own address: the stored URL on its hostname override, else its port on localhost. */
-export function projectAddress(project: Pick<Project, 'url' | 'port' | 'hostname'>): string {
-  const original = project.url || (project.port ? `http://localhost:${project.port}` : '');
-  try {
-    const url = new URL(original);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
-    if (project.hostname) url.hostname = project.hostname;
-    return url.toString();
-  } catch { return ''; }
 }
 
 /**

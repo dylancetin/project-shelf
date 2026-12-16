@@ -4,8 +4,8 @@ import type { Project, Settings, RunMode, LogoFile, LogLine } from '../shared/ty
 import { api, errorMessage, isActive } from './api';
 import { Dialog, ErrorNotice, Field, HostnameSelect, IconButton, OpenLink, ProjectAvatar, Spinner, Status, type OpenProject } from './components';
 import { useServerAvailable } from './connection';
-import { parseTunnelAccess, tunnelAccessStale, type TunnelAccessMode } from '../shared/tunnels';
-import { projectTunnelAccess, staleWords, TunnelStaleNotice, useTunnelActions } from './Tunnel';
+import { parseTunnelAccess, projectTunnelAccess, tunnelAccessStale, type TunnelAccessMode } from '../shared/tunnels';
+import { staleWords, TunnelStaleNotice, useTunnelActions } from './Tunnel';
 import { savedTunnelMode, TunnelAccessField, tunnelRulesProblem } from './TunnelAccessField';
 
 type Tab = 'overview' | 'commands' | 'logs' | 'duplicate' | 'remove';

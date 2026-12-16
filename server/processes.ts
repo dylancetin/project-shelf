@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
+import { isActiveStatus } from '../shared/projects';
 import type { LogLine, Project, RunMode } from '../shared/types';
 import { ApiError, errorMessage } from './errors';
 import { canonicalDirectory } from './paths';
@@ -76,7 +77,7 @@ export class ProcessManager {
   }
 
   active(id: string): boolean {
-    return ['starting', 'running', 'stopping'].includes(this.runtime(id).status);
+    return isActiveStatus(this.runtime(id).status);
   }
 
   private log(id: string, stream: LogLine['stream'], text: string): void {
@@ -108,7 +109,7 @@ export class ProcessManager {
     // Recheck after filesystem validation; concurrent start requests must not launch two trees.
     if (this.closed) throw new ApiError(503, 'The server is shutting down');
     if (this.active(project.id)) throw new ApiError(409, 'This project already has a managed command running');
-    const running = [...this.records.values()].filter((record) => ['starting', 'running', 'stopping'].includes(record.runtime.status)).length;
+    const running = [...this.records.values()].filter((record) => isActiveStatus(record.runtime.status)).length;
     if (running >= this.maxProcesses) throw new ApiError(429, `At most ${this.maxProcesses} commands can run simultaneously`);
     const record: ManagedProcess = {
       runtime: { status: 'starting', mode, pid: null, startedAt: new Date().toISOString(), exitCode: null },

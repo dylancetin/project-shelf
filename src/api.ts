@@ -1,9 +1,12 @@
 import type { Project, ProjectKind, RunMode, Settings, ScanResult, LogoFile, LogLine } from '../shared/types';
 import { shelfPlatform } from './platform';
+import { projectUrl } from '../shared/projects';
 import type { AgentServer } from '../shared/agent-servers';
 import type { TunnelState } from '../shared/tunnels';
 import type { RuntimeTargetsResponse } from '../shared/runtime-targets';
 import { UNPAIRED_CODE, type AuthStatus, type DeviceSession, type PairingCode } from '../shared/auth';
+
+export { isActive, projectUrl } from '../shared/projects';
 
 /** A non-2xx API answer. `code` is the server's machine-readable reason, when it sends one. */
 export class ApiRequestError extends Error {
@@ -76,17 +79,6 @@ export const api = {
   importBookmarks: (html: string, localOnly: boolean) => request<{ added: number; skipped: number }>('/bookmarks/import', body({ html, localOnly })),
 };
 
-export function projectUrl(project: Project): string {
-  const original = project.url || (project.port ? `http://localhost:${project.port}` : '');
-  if (!original) return '';
-  try {
-    const url = new URL(original);
-    if (!['http:', 'https:'].includes(url.protocol)) return '';
-    if (project.hostname) url.hostname = project.hostname;
-    return url.toString();
-  } catch { return ''; }
-}
-
 export function urlLabel(project: Project): string {
   const value = projectUrl(project);
   if (!value) return 'No address configured';
@@ -98,10 +90,6 @@ export function urlLabel(project: Project): string {
 
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
-}
-
-export function isActive(project: Project) {
-  return ['running', 'starting', 'stopping'].includes(project.runtime.status);
 }
 
 export function sourceLabel(source: string) {

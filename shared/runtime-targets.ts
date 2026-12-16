@@ -1,5 +1,6 @@
 import type { AgentServer } from './agent-servers';
 import { isLoopbackHostname, networkAliases, serverAliases } from './hostnames';
+import { projectUrl } from './projects';
 import type { Project } from './types';
 
 export type RuntimeTarget =
@@ -44,11 +45,8 @@ export function projectPageOrigins(project: Pick<Project, 'url' | 'hostname'>, {
   const stored = originOf(project.url);
   if (!stored) return [];
   const origins = [stored];
-  if (project.hostname) {
-    const url = new URL(project.url);
-    url.hostname = project.hostname;
-    origins.push(url.origin);
-  }
+  const override = project.hostname ? originOf(projectUrl({ url: project.url, port: null, hostname: project.hostname })) : null;
+  if (override) origins.push(override);
   return loopback ? origins : origins.filter(origin => !isLoopbackHostname(new URL(origin).hostname));
 }
 
