@@ -1,6 +1,6 @@
 import { chrome, hasAccess, readSettings, type ContentScript } from './browser';
-import { bubbleMatches, sameMatches } from './bubble-hosts';
-import { appBaseUrl, bridgeUrl, type ExtensionSettings } from './core';
+import { bubbleMatches, parseHostnames, sameMatches } from './bubble-hosts';
+import { appBaseUrl, bridgeUrl, isUnpairedAnswer, UnpairedError, type ExtensionSettings } from './core';
 import { BRIDGE_CHANNEL, BRIDGE_SCRIPT_ID, BUBBLE_SCRIPT_ID, replyResponse, type BridgeReply } from './protocol';
 
 export async function registerBridge(settings: ExtensionSettings): Promise<void> {
@@ -148,4 +148,16 @@ export class ExtensionConnection {
     window.removeEventListener('message', this.receive);
     window.removeEventListener('pagehide', this.unload);
   }
+}
+
+/** The server's hostname list from `GET /api/settings`, over a short-lived bridge connection. Throws `UnpairedError` when this browser is unpaired. */
+export async function fetchHostnames(settings: ExtensionSettings): Promise<string[]> {
+  const connection = new ExtensionConnection(settings);
+  try {
+    const response = await connection.request('/settings', { signal: AbortSignal.timeout(8000) });
+    const body: unknown = await response.json().catch(() => null);
+    if (isUnpairedAnswer(response.status, body)) throw new UnpairedError();
+    if (!response.ok) throw new Error(`The server returned HTTP ${response.status}.`);
+    return parseHostnames(body);
+  } finally { connection.close(); }
 }

@@ -53,6 +53,16 @@ export function pageOrigin(url: string | undefined): string {
   } catch { return ''; }
 }
 
+/**
+ * Host grants to drop after switching servers: everything except the new server's own grant, the favicon
+ * provider and the bubble patterns of the new server's hostnames (the user may have allowed those for the bubble).
+ * Keeps the order of `granted`.
+ */
+export function obsoleteHostOrigins(granted: readonly string[], shelfPattern: string, panelProtocol: string, hostnames: readonly string[]): string[] {
+  const keep = new Set([shelfPattern, FAVICON_PROVIDER_ORIGIN, ...hostnames.flatMap(host => bubblePatterns(host, panelProtocol))]);
+  return granted.filter(origin => !keep.has(origin));
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Hostnames from a `GET /api/settings` body (`{ settings: Settings }`), normalized and deduplicated. Entries with ports, paths or wildcards are dropped. */

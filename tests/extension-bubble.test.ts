@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { BUBBLE_PIXELS, DEFAULT_BUBBLE_SETTINGS, PANEL_SIZE, type BubbleCorner, type BubbleSettings } from '../shared/embed';
-import { bubbleMatches, bubblePatterns, canHostBubble, hostPattern, pageOrigin, parseHostnames, sameMatches } from '../extension/src/bubble-hosts';
+import { bubbleMatches, bubblePatterns, canHostBubble, hostPattern, obsoleteHostOrigins, pageOrigin, parseHostnames, sameMatches } from '../extension/src/bubble-hosts';
 import { acceptEmbedMessage, withoutHiddenOrigin } from '../extension/src/embed-host';
 import { frameOpacity, frameRect, PANEL_MARGIN } from '../extension/src/frame-rect';
 import { FAVICON_PROVIDER_ORIGIN } from '../extension/src/favicon-policy';
@@ -164,6 +164,18 @@ describe('bubble host grants', () => {
     expect(parseHostnames({ settings: { hostnames: ['beelinkk', 'BEELINKK', '192.168.1.50', 'host:3000', '*.x', 7, null, ' spaced '] } }))
       .toEqual(['beelinkk', '192.168.1.50', 'spaced']);
     for (const body of [null, 'x', {}, { settings: null }, { settings: { hostnames: 'beelinkk' } }, { hostnames: ['beelinkk'] }]) expect(parseHostnames(body)).toEqual([]);
+  });
+
+  test('switching servers drops old grants but keeps the new server, its hostnames and the favicon provider', () => {
+    const granted = ['http://old-host/*', 'http://beelinkk/*', FAVICON_PROVIDER_ORIGIN, 'http://192.168.1.50/*', 'https://192.168.1.50/*',
+      'https://beelinkk.tail750ac6.ts.net/*', 'http://elsewhere/*'];
+    // An http panel keeps only the http pattern of each hostname; removals keep Chrome's order.
+    expect(obsoleteHostOrigins(granted, 'http://beelinkk/*', 'http:', ['192.168.1.50']))
+      .toEqual(['http://old-host/*', 'https://192.168.1.50/*', 'https://beelinkk.tail750ac6.ts.net/*', 'http://elsewhere/*']);
+    // An https panel keeps both schemes for its hostnames.
+    expect(obsoleteHostOrigins(granted, 'https://beelinkk.tail750ac6.ts.net/*', 'https:', ['192.168.1.50', 'beelinkk']))
+      .toEqual(['http://old-host/*', 'http://elsewhere/*']);
+    expect(obsoleteHostOrigins([FAVICON_PROVIDER_ORIGIN, 'http://beelinkk/*'], 'http://beelinkk/*', 'http:', [])).toEqual([]);
   });
 });
 

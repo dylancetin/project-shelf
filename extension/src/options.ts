@@ -1,9 +1,8 @@
 import type { AuthStatus } from '../../shared/auth';
 import { chrome, element, message, readSettings } from './browser';
-import { bubbleMatches, bubblePatterns, parseHostnames, patternHostname } from './bubble-hosts';
+import { bubbleMatches, bubblePatterns, obsoleteHostOrigins, patternHostname } from './bubble-hosts';
 import { DEFAULT_URL, extensionSnapshotKey, isUnpairedAnswer, normalizeUrl, permissionOrigin, SETTINGS_KEY, UnpairedError, type ExtensionSettings } from './core';
-import { ExtensionConnection, registerBridge, syncBubbleScript } from './connection';
-import { FAVICON_PROVIDER_ORIGIN } from './favicon-policy';
+import { ExtensionConnection, fetchHostnames, registerBridge, syncBubbleScript } from './connection';
 import { showUnpaired } from './pairing-notice';
 
 const form = element<HTMLFormElement>('settings-form');
@@ -77,17 +76,6 @@ function notifyBubble(text: string, error = false) {
   bubbleStatus.textContent = text;
   bubbleStatus.classList.remove('unpaired');
   bubbleStatus.classList.toggle('error', error);
-}
-
-async function fetchHostnames(settings: ExtensionSettings): Promise<string[]> {
-  const connection = new ExtensionConnection(settings);
-  try {
-    const response = await connection.request('/settings', { signal: AbortSignal.timeout(8000) });
-    const body: unknown = await response.json().catch(() => null);
-    if (isUnpairedAnswer(response.status, body)) throw new UnpairedError();
-    if (!response.ok) throw new Error(`The server returned HTTP ${response.status}.`);
-    return parseHostnames(body);
-  } finally { connection.close(); }
 }
 
 async function refreshHostRows() {
@@ -220,9 +208,8 @@ form.addEventListener('submit', async event => {
       const hostnames = await fetchHostnames(settings).catch((error: unknown) => { unpaired = error instanceof UnpairedError; return null; });
       if (hostnames) {
         serverHostnames = hostnames;
-        const protocol = new URL(settings.url).protocol;
-        const keep = new Set([permissionOrigin(settings.url), FAVICON_PROVIDER_ORIGIN, ...hostnames.flatMap(host => bubblePatterns(host, protocol))]);
-        const obsolete = (await chrome.permissions.getAll()).origins?.filter(origin => !keep.has(origin)) ?? [];
+        const granted = (await chrome.permissions.getAll()).origins ?? [];
+        const obsolete = obsoleteHostOrigins(granted, permissionOrigin(settings.url), new URL(settings.url).protocol, hostnames);
         if (obsolete.length) await chrome.permissions.remove({ origins: obsolete });
       }
       await afterGrantChange();
