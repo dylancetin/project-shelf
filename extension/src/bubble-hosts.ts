@@ -1,3 +1,4 @@
+import type { Settings } from '../../shared/types';
 import { FAVICON_PROVIDER_ORIGIN } from './favicon-policy';
 
 /** Match patterns for dev pages on one hostname. Chrome match patterns without a port cover every port. */
@@ -54,10 +55,11 @@ export function pageOrigin(url: string | undefined): string {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Hostnames from a `GET /api/settings` body, normalized and deduplicated. Entries with ports, paths or wildcards are dropped. */
+/** Hostnames from a `GET /api/settings` body (`{ settings: Settings }`), normalized and deduplicated. Entries with ports, paths or wildcards are dropped. */
 export function parseHostnames(body: unknown): string[] {
-  const settings = isRecord(body) ? body.settings : null;
-  const list = isRecord(settings) && Array.isArray(settings.hostnames) ? settings.hostnames.slice(0, 100) : [];
+  // Typed against the contract but still checked at runtime: the body comes from whatever answers at the saved address.
+  const settings = isRecord(body) && isRecord(body.settings) ? body.settings as Partial<Settings> : null;
+  const list: unknown[] = Array.isArray(settings?.hostnames) ? settings.hostnames.slice(0, 100) : [];
   const names = new Set<string>();
   for (const item of list) {
     const pattern = typeof item === 'string' ? hostPattern('http', item.trim()) : null;

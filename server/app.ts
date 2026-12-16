@@ -21,6 +21,7 @@ import { projectTunnel, TunnelManager, type TunnelOptions } from './tunnels';
 import { tunnelPort } from '../shared/tunnels';
 import { isLoopbackHostname } from '../shared/hostnames';
 import { effectivePort, resolveRuntimeTargets, type RuntimeTargetsResponse } from '../shared/runtime-targets';
+import { EXTENSION_BRIDGE_MARKER, EXTENSION_BRIDGE_MARKER_VALUE, EXTENSION_BRIDGE_PATH } from '../shared/extension-bridge';
 import { EMBED_PAGE, embedFramingPolicy } from './embed';
 import { TunnelAccessResolver, tunnelRules } from './tunnel-access';
 import { authGate, authRoutes, DeviceAuth, type AuthEnv, type DeviceAuthOptions } from './auth';
@@ -306,10 +307,10 @@ export async function createApp(options: AppOptions) {
   router.delete('/api/agent-servers/:id', async c => json(await agentServers.delete(c.req.param('id'))));
   router.post('/api/agent-servers/:id/tunnel', async c => json({ tunnel: await agentServers.openTunnel(c.req.param('id')) }));
   router.delete('/api/agent-servers/:id/tunnel', async c => json(await agentServers.closeTunnel(c.req.param('id'))));
-  router.get('/api/extension/bridge', () => {
+  router.get(EXTENSION_BRIDGE_PATH, () => {
     // Inert same-origin document. Only the user's host-authorized extension
     // injects its isolated content script; this page exposes no message API.
-    return new Response('<!doctype html><html><head><meta charset="utf-8"><meta name="project-shelf-extension-bridge" content="1"><title>Project Shelf extension connection</title></head><body></body></html>', {
+    return new Response(`<!doctype html><html><head><meta charset="utf-8"><meta name="${EXTENSION_BRIDGE_MARKER}" content="${EXTENSION_BRIDGE_MARKER_VALUE}"><title>Project Shelf extension connection</title></head><body></body></html>`, {
       headers: { ...JSON_HEADERS, 'Content-Type': 'text/html; charset=utf-8',
         'Content-Security-Policy': "default-src 'none'; frame-ancestors chrome-extension:; base-uri 'none'; form-action 'none'" },
     });

@@ -1,11 +1,12 @@
+import { EXTENSION_BRIDGE_MARKER, EXTENSION_BRIDGE_MARKER_VALUE } from '../../shared/extension-bridge';
 import { BRIDGE_CHANNEL, REFUSED_REQUEST, refusedRequestId, trustedParent, validApiRequest } from './protocol';
 
 const extensionId = (globalThis as unknown as { chrome: { runtime: { id: string } } }).chrome.runtime.id;
 const parentOrigin = `chrome-extension://${extensionId}`;
 const pending = new Map<string, AbortController>();
-const marker = document.querySelector('meta[name="project-shelf-extension-bridge"]')?.getAttribute('content');
+const marker = document.querySelector(`meta[name="${EXTENSION_BRIDGE_MARKER}"]`)?.getAttribute('content');
 
-if (window.parent !== window && marker === '1') {
+if (window.parent !== window && marker === EXTENSION_BRIDGE_MARKER_VALUE) {
   window.addEventListener('message', event => {
     if (!trustedParent(event.origin, extensionId, event.source, window.parent)) return;
     const input = event.data;

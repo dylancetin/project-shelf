@@ -5,6 +5,7 @@ import {
   formatPairingCode, normalizePairingCode, PAIRING_ALPHABET, PAIRING_CODE_TTL_MS, SESSION_COOKIE, UNPAIRED_CODE,
   type AuthStatus, type DeviceSession, type PairingCode,
 } from '../shared/auth';
+import { EXTENSION_BRIDGE_PATH } from '../shared/extension-bridge';
 import { ApiError } from './errors';
 import { Preferences } from './store';
 
@@ -296,7 +297,7 @@ export function authGate(auth: DeviceAuth): MiddlewareHandler<AuthEnv> {
 
 function isPublic(method: string, path: string): boolean {
   if (path !== '/api' && !path.startsWith('/api/')) return true;
-  return (method === 'GET' && ['/api/health', '/api/auth/status', '/api/extension/bridge'].includes(path))
+  return (method === 'GET' && ['/api/health', '/api/auth/status', EXTENSION_BRIDGE_PATH].includes(path))
     || (method === 'POST' && path === '/api/auth/pair');
 }
 

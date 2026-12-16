@@ -1,3 +1,6 @@
+import { UNPAIRED_CODE, type AuthStatus } from '../../shared/auth';
+import { EXTENSION_BRIDGE_PATH } from '../../shared/extension-bridge';
+
 export interface ExtensionSettings {
   url: string;
 }
@@ -37,7 +40,8 @@ export function appBaseUrl(value: string): string {
   return url.href;
 }
 
-export function bridgeUrl(value: string): string { return new URL('api/extension/bridge', appBaseUrl(value)).href; }
+// Relative to the panel base, so a panel served under a path prefix keeps it.
+export function bridgeUrl(value: string): string { return new URL(EXTENSION_BRIDGE_PATH.slice(1), appBaseUrl(value)).href; }
 export function extensionSnapshotKey(value: string): string { return `project-shelf.extension.snapshot.v1:${appBaseUrl(value)}`; }
 
 export function permissionOrigin(value: string): string {
@@ -87,8 +91,6 @@ export async function checkConnection(value: string, request: typeof fetch = fet
   }
 }
 
-/** The server's `code` for a request refused because this browser has no paired session (shared/auth.ts). */
-export const UNPAIRED_CODE = 'unpaired';
 export const UNPAIRED_MESSAGE = 'This browser is not paired with your Shelf. Open Shelf in a normal tab and pair it there; the extension then uses the same pairing.';
 
 /** Thrown where a server answer means "pair this browser first", so pages can show the pairing notice instead of a failure. */
@@ -115,7 +117,7 @@ export async function checkPairing(value: string, request: typeof fetch = fetch,
   const data: unknown = await response.json().catch(() => null);
   if (isUnpairedAnswer(response.status, data)) return 'unpaired';
   if (!response.ok || !data || typeof data !== 'object') throw new Error(`Your shelf returned HTTP ${response.status} for its pairing status.`);
-  const status = data as { required?: unknown; paired?: unknown };
+  const status = data as Partial<AuthStatus>;
   if (status.required !== true) return 'off';
   return status.paired === true ? 'paired' : 'unpaired';
 }

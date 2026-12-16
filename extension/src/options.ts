@@ -1,3 +1,4 @@
+import type { AuthStatus } from '../../shared/auth';
 import { chrome, element, message, readSettings } from './browser';
 import { bubbleMatches, bubblePatterns, parseHostnames, patternHostname } from './bubble-hosts';
 import { DEFAULT_URL, extensionSnapshotKey, isUnpairedAnswer, normalizeUrl, permissionOrigin, SETTINGS_KEY, UnpairedError, type ExtensionSettings } from './core';
@@ -249,7 +250,7 @@ test.addEventListener('click', async () => {
     // Health is public; the pairing status says whether this browser's requests will actually be served.
     const auth = await connection.request('/auth/status', { signal: AbortSignal.timeout(8000) });
     const state: unknown = await auth.json().catch(() => null);
-    const pairing = state && typeof state === 'object' ? state as { required?: unknown; paired?: unknown } : {};
+    const pairing = state && typeof state === 'object' ? state as Partial<AuthStatus> : {};
     if (isUnpairedAnswer(auth.status, state) || (auth.ok && pairing.required === true && pairing.paired !== true)) throw new UnpairedError();
     notify(auth.ok && pairing.required === true ? 'Connected. This browser is paired with your shelf.' : 'Connected. Project Shelf is responding.');
   } catch (error) { notifyError(status, error, text => notify(text, true)); }
