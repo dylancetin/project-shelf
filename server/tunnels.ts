@@ -1,5 +1,5 @@
 import { connect as tlsConnect } from 'node:tls';
-import { MAX_TUNNEL_ALLOWED_EMAILS, tunnelAccessRule, type TunnelState } from '../shared/tunnels';
+import { MAX_TUNNEL_ALLOWED_EMAILS, normalizeTunnelRules, type TunnelState } from '../shared/tunnels';
 import { CloudflareApi, type CloudflareConfig } from './cloudflare';
 import { ApiError, errorMessage } from './errors';
 import type { Store } from './store';
@@ -79,10 +79,10 @@ export function parseTunnelKey(key: string): { kind: TunnelKind; id: string } | 
 }
 const sameRules = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every(rule => b.includes(rule));
 
-function normalizeRules(rules: readonly string[]): string[] {
-  const normalized = [...new Set(rules.map(rule => tunnelAccessRule(rule)))];
-  if (normalized.some(rule => rule === null) || normalized.length > MAX_TUNNEL_ALLOWED_EMAILS) throw new ApiError(400, 'Tunnel access must be email addresses or *@domain rules');
-  return normalized as string[];
+function normalizeRules(list: readonly string[]): string[] {
+  const { rules, invalid } = normalizeTunnelRules(list);
+  if (invalid.length || rules.length > MAX_TUNNEL_ALLOWED_EMAILS) throw new ApiError(400, 'Tunnel access must be email addresses or *@domain rules');
+  return rules;
 }
 
 /**

@@ -4,7 +4,7 @@ import type { AddAgentServer } from '../shared/agent-servers';
 import type { ProjectKind, RunMode, Settings } from '../shared/types';
 import { remoteLogoUrl } from '../shared/logos';
 import { isSearchEngine } from '../shared/search';
-import { MAX_TUNNEL_ALLOWED_EMAILS, TUNNEL_ACCESS_MODES, tunnelAccessRule, type TunnelAccessMode } from '../shared/tunnels';
+import { MAX_TUNNEL_ALLOWED_EMAILS, normalizeTunnelRules, TUNNEL_ACCESS_MODES, type TunnelAccessMode } from '../shared/tunnels';
 import { DEFAULT_HOSTNAME } from './config';
 import { ApiError } from './errors';
 import { absolutePath, canonicalDirectory, safeRelative } from './paths';
@@ -64,11 +64,9 @@ export function tunnelRulesInput(value: unknown, field: string): string[] {
   if (!Array.isArray(value) || value.length > MAX_TUNNEL_ALLOWED_EMAILS) {
     throw new ApiError(400, `${field} must be an array of at most ${MAX_TUNNEL_ALLOWED_EMAILS} email addresses or *@domain rules`);
   }
-  return [...new Set(value.map(entry => {
-    const rule = typeof entry === 'string' ? tunnelAccessRule(entry) : null;
-    if (!rule) throw new ApiError(400, `Tunnel access must be an email address or *@domain, not ${JSON.stringify(String(entry).slice(0, 80))}`);
-    return rule;
-  }))];
+  const { rules, invalid } = normalizeTunnelRules(value);
+  if (invalid.length) throw new ApiError(400, `Tunnel access must be an email address or *@domain, not ${JSON.stringify(String(invalid[0]).slice(0, 80))}`);
+  return rules;
 }
 
 /** The agent preview fields `AgentServers.add` stores, validated; the thread check stays in `add`. */

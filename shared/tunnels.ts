@@ -81,15 +81,23 @@ export function tunnelAccessRule(value: string): string | null {
   return local.length <= 64 && /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/.test(local) ? rule : null;
 }
 
+/**
+ * Normalizes a list of access rules with `tunnelAccessRule` (trimmed, lowercased), deduplicated
+ * in first-occurrence order. Entries that are not strings or not valid rules are returned
+ * unchanged in `invalid`, in input order; each caller decides how to report them and the limit.
+ */
+export function normalizeTunnelRules<T>(entries: readonly T[]): { rules: string[]; invalid: T[] } {
+  const rules = new Set<string>(), invalid: T[] = [];
+  for (const entry of entries) {
+    const rule = typeof entry === 'string' ? tunnelAccessRule(entry) : null;
+    if (rule) rules.add(rule); else invalid.push(entry);
+  }
+  return { rules: [...rules], invalid };
+}
+
 /** Splits text on commas, semicolons, and whitespace into rules, reporting the entries that are not valid. */
 export function parseTunnelAccess(text: string): { rules: string[]; invalid: string[] } {
-  const rules: string[] = [], invalid: string[] = [];
-  for (const entry of text.split(/[\s,;]+/).filter(Boolean)) {
-    const rule = tunnelAccessRule(entry);
-    if (!rule) invalid.push(entry);
-    else if (!rules.includes(rule)) rules.push(rule);
-  }
-  return { rules, invalid };
+  return normalizeTunnelRules(text.split(/[\s,;]+/).filter(Boolean));
 }
 
 /** Short description of who may open a tunnel, for titles and notices. */

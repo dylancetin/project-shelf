@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createApp } from '../server/app';
 import { clearLocateCache } from '../server/project-owner';
 import { TunnelAccessResolver, type AccessEntry } from '../server/tunnel-access';
-import type { TunnelAccessMode } from '../shared/tunnels';
+import { normalizeTunnelRules, parseTunnelAccess, type TunnelAccessMode } from '../shared/tunnels';
 import { activeThreads, cleanup, FakeAgentSupervisor, FakeCloudflare, files, fixture, project, request } from './helpers';
 
 function entry(id: string, directory: string, mode: TunnelAccessMode = 'inherit', emails: string[] = [], kind = 'project'): AccessEntry {
@@ -126,6 +126,14 @@ describe('layered tunnel access resolution', () => {
   });
 });
 
+describe('tunnel rule normalisation', () => {
+  test('trims, lowercases and dedupes in first-occurrence order, returning invalid entries in input order', () => {
+    expect(normalizeTunnelRules([' Me@Example.com', '*@Team.ORG', 'me@example.com', '@team.org', 3, 'ME@EXAMPLE.COM'] as unknown[]))
+      .toEqual({ rules: ['me@example.com', '*@team.org'], invalid: ['@team.org', 3] });
+    expect(parseTunnelAccess('B@x.io, a@x.io;b@X.IO  nope')).toEqual({ rules: ['b@x.io', 'a@x.io'], invalid: ['nope'] });
+  });
+});
+
 describe('layered tunnel access through the API', () => {
   let root: string;
   let app: Awaited<ReturnType<typeof createApp>>;
@@ -155,6 +163,15 @@ describe('layered tunnel access through the API', () => {
   const get = async (id: string) => (await (await app.fetch(request('/api/projects'))).json()).projects.find((item: { id: string }) => item.id === id);
   /** Access rules Cloudflare holds for each open tunnel. */
   const applied = () => cf.apps.map(item => item.rules);
+
+  test('saved rule lists are lowercased and deduplicated in first-occurrence order; the first invalid entry is named', async () => {
+    let response = await patch('/api/settings', { tunnelAllowedEmails: [' B@Example.com', 'a@example.com', 'b@EXAMPLE.com', '*@Team.Example.org', 'A@example.com '] });
+    expect(response.status).toBe(200);
+    expect((await response.json()).settings.tunnelAllowedEmails).toEqual(['b@example.com', 'a@example.com', '*@team.example.org']);
+    response = await patch('/api/settings', { tunnelAllowedEmails: ['ok@example.com', 'example.com', 7] });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe('Tunnel access must be an email address or *@domain, not "example.com"');
+  });
 
   test('older clients that send only the list still work', async () => {
     const item = project(path.join(root, 'main'));
