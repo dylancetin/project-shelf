@@ -1,7 +1,8 @@
 import type { Settings } from './types';
 
 export const DEFAULT_HOSTNAMES = ['beelinkk', '192.168.1.50', 'beelinkk.tail750ac6.ts.net', '100.119.176.63'];
-const LOOPBACK_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]'];
+/** This machine's loopback names as `URL.hostname` gives them (IPv6 bracketed). */
+export const LOOPBACK_HOSTNAMES: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 
 export const isLoopbackHostname = (hostname: string): boolean => LOOPBACK_HOSTNAMES.includes(hostname.toLowerCase());
 

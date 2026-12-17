@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_HOSTNAMES } from '../shared/hostnames';
+import { DEFAULT_HOSTNAMES, LOOPBACK_HOSTNAMES } from '../shared/hostnames';
 
 /**
  * Installation constants for this machine, defined once. Importing this module has no side
@@ -23,7 +23,7 @@ export const DEFAULT_HOSTNAME = DEFAULT_HOSTNAMES[0]!;
 export const TRUSTED_PANEL_ORIGIN = 'https://panel.tail750ac6.ts.net';
 
 /** Addresses the MCP endpoint answers on besides the saved Network hostnames: loopback and the proxy. */
-export const MCP_ALLOWED_HOSTNAMES: readonly string[] = ['localhost', '127.0.0.1', '[::1]', new URL(TRUSTED_PANEL_ORIGIN).hostname];
+export const MCP_ALLOWED_HOSTNAMES: readonly string[] = [...LOOPBACK_HOSTNAMES, new URL(TRUSTED_PANEL_ORIGIN).hostname];
 
 /** The database the live server uses: PANEL_DB_PATH, else data/panel.sqlite in this checkout. */
 export function panelDbPath(env: Record<string, string | undefined> = process.env): string {
