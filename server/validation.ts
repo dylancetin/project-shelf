@@ -8,7 +8,7 @@ import { MAX_TUNNEL_ALLOWED_EMAILS, normalizeTunnelRules, TUNNEL_ACCESS_MODES, t
 import { DEFAULT_HOSTNAME } from './config';
 import { ApiError } from './errors';
 import { absolutePath, canonicalDirectory, safeRelative } from './paths';
-import type { ProjectData } from './store';
+import { PROJECT_ACCESS_FIELDS, type ProjectData } from './store';
 import { serviceHostname } from '../shared/hostnames';
 
 export function object(value: unknown): Record<string, unknown> {
@@ -57,7 +57,8 @@ const PROJECT_FIELDS = new Set([
   'buildCommand', 'prodCommand', 'port', 'logo', 'favorite', 'hidden', 'tunnelAccessMode', 'tunnelAllowedEmails',
 ]);
 // Server-computed fields that clients may echo back from a project they received; never stored.
-const IGNORED_PROJECT_FIELDS = new Set(['tunnelAccess', 'tunnelAccessInherited', 'tunnelAccessPeers']);
+// `runtime`, the other computed field, is refused as read-only.
+const IGNORED_PROJECT_FIELDS: ReadonlySet<string> = new Set(PROJECT_ACCESS_FIELDS);
 
 /** Validates and normalizes a list of tunnel access rules (deduplicated, at most 50). */
 export function tunnelRulesInput(value: unknown, field: string): string[] {

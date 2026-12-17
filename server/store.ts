@@ -9,9 +9,16 @@ import { AgentServerStore } from './agent-server-store';
 import { storedMode } from './tunnel-access';
 import { TunnelStore } from './tunnel-store';
 
+/**
+ * The server-computed tunnel access fields of a `Project` (effective access is computed into every
+ * response, never stored). Clients may echo them back, so project input ignores them.
+ */
+export const PROJECT_ACCESS_FIELDS = ['tunnelAccess', 'tunnelAccessInherited', 'tunnelAccessPeers'] as const;
+/** Every server-computed `Project` field: runtime state (refused on input) and the tunnel access fields. */
+export const COMPUTED_PROJECT_FIELDS = ['runtime', ...PROJECT_ACCESS_FIELDS] as const;
+
 /** A stored registration: no runtime state and none of the server-computed tunnel access fields. */
-export type ProjectData = Omit<Project, 'runtime' | 'tunnelAccess' | 'tunnelAccessInherited' | 'tunnelAccessPeers'>;
-const COMPUTED_FIELDS = ['runtime', 'tunnelAccess', 'tunnelAccessInherited', 'tunnelAccessPeers'] as const;
+export type ProjectData = Omit<Project, typeof COMPUTED_PROJECT_FIELDS[number]>;
 
 function readProject(row: { data: string }): ProjectData {
   // Existing registrations predate visibility preferences and tunnel access: visible, and
@@ -24,7 +31,7 @@ function readProject(row: { data: string }): ProjectData {
 
 function serialize(data: ProjectData): string {
   const stored: Record<string, unknown> = { ...data };
-  for (const key of COMPUTED_FIELDS) delete stored[key];
+  for (const key of COMPUTED_PROJECT_FIELDS) delete stored[key];
   return JSON.stringify(stored);
 }
 

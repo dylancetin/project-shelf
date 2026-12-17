@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import path from 'node:path';
 import { createApp } from '../server/app';
+import { COMPUTED_PROJECT_FIELDS, PROJECT_ACCESS_FIELDS, Store, type ProjectData } from '../server/store';
+import type { Project } from '../shared/types';
 import { clearLocateCache } from '../server/project-owner';
 import { TunnelAccessResolver, type AccessEntry } from '../server/tunnel-access';
 import { normalizeTunnelRules, parseTunnelAccess, type TunnelAccessMode } from '../shared/tunnels';
@@ -10,6 +12,11 @@ function entry(id: string, directory: string, mode: TunnelAccessMode = 'inherit'
   return { id, name: id, kind, directory, tunnelAccessMode: mode, tunnelAllowedEmails: emails };
 }
 const ids = (refs: { id: string }[]) => refs.map(ref => ref.id);
+
+// Compile-time guard: deriving `ProjectData` from `COMPUTED_PROJECT_FIELDS` leaves the stored shape as it was.
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+const projectDataUnchanged: Equal<ProjectData, Omit<Project, 'runtime' | 'tunnelAccess' | 'tunnelAccessInherited' | 'tunnelAccessPeers'>> = true;
+void projectDataUnchanged;
 
 describe('layered tunnel access resolution', () => {
   let root: string;
@@ -224,6 +231,43 @@ describe('layered tunnel access through the API', () => {
     expect(Object.keys(JSON.parse(row.data))).not.toContain('tunnelAccessPeers');
     // Other read-only fields are still refused.
     expect((await patch(`/api/projects/${item.id}`, { runtime: {} })).status).toBe(400);
+  });
+
+  test('POST accepts and ignores every echoed tunnel access field', async () => {
+    const echoes: Record<string, unknown> = {
+      tunnelAccess: { source: 'own', from: [], allowedEmails: ['evil@example.com'] },
+      tunnelAccessInherited: { source: 'own', from: [], allowedEmails: ['evil@example.com'] },
+      tunnelAccessPeers: [{ id: 'x', name: 'x' }],
+    };
+    expect(Object.keys(echoes)).toEqual([...PROJECT_ACCESS_FIELDS]);
+    const response = await app.fetch(request('/api/projects', 'POST', { name: 'Echo', kind: 'project', directory: path.join(root, 'main'), ...echoes }));
+    expect(response.status).toBe(201);
+    const created = (await response.json()).project;
+    expect(created).toMatchObject({ tunnelAccess: { source: 'none', allowedEmails: [] }, tunnelAccessPeers: [] });
+    const row = app.store.database.query('SELECT data FROM projects WHERE id = ?').get(created.id) as { data: string };
+    for (const key of PROJECT_ACCESS_FIELDS) expect(Object.keys(JSON.parse(row.data))).not.toContain(key);
+  });
+
+  test('the store never persists a computed field, even when the registration carries every one', async () => {
+    const store = new Store(path.join(root, 'panel.sqlite'), { roots: [] });
+    try {
+      const computed: Record<(typeof COMPUTED_PROJECT_FIELDS)[number], unknown> = {
+        runtime: { status: 'running', mode: 'dev', pid: 1, startedAt: null, exitCode: null },
+        tunnelAccess: { source: 'own', from: [], allowedEmails: ['a@example.com'] },
+        tunnelAccessInherited: { source: 'own', from: [], allowedEmails: ['a@example.com'] },
+        tunnelAccessPeers: [{ id: 'x', name: 'x' }],
+      };
+      const item = { ...project(path.join(root, 'main')), ...computed } as ProjectData;
+      store.insert(item);
+      store.update({ ...item, name: 'Updated' } as ProjectData);
+      const row = store.database.query('SELECT data FROM projects WHERE id = ?').get(item.id) as { data: string };
+      const stored = Object.keys(JSON.parse(row.data));
+      expect(stored).toContain('name');
+      expect(Object.keys(computed)).toEqual([...COMPUTED_PROJECT_FIELDS]);
+      for (const key of Object.keys(computed)) expect(stored).not.toContain(key);
+    } finally {
+      store.close();
+    }
   });
 
   test('reads stored rows from before modes existed without rewriting them', async () => {
