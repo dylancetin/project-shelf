@@ -7,10 +7,10 @@ import { tunnelAccessStale, tunnelPort } from '../../shared/tunnels';
 import type { Project, RunMode } from '../../shared/types';
 import { api, errorMessage, launchAndOpenTunnel } from '../api';
 import { ErrorNotice, Spinner } from '../components';
-import { accessSourceText, staleWords, TunnelAccessLine, TunnelButtons, TunnelStaleNotice, useTunnelActions } from '../Tunnel';
+import { accessSourceText, hostOf, staleWords, TunnelAccessLine, TunnelButtons, TunnelStaleNotice, useTunnelActions } from '../Tunnel';
 import { alternateHostLinks, describeTarget, MODE_LABEL, uptimeLabel, type TargetKey, type TargetView } from './model';
 import { useNow } from './poll';
-import { hostOf, RuntimeStatus } from './parts';
+import { RuntimeStatus } from './parts';
 
 export interface ControlsProps {
   target: RuntimeTarget;

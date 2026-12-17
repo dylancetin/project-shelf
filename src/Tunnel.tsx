@@ -10,7 +10,10 @@ import { IconButton, Spinner, Toast } from './components';
 type Notice = { tone: 'success' | 'error'; message: string; url?: string; copied?: boolean };
 export type TunnelPending = 'opening' | 'closing' | 'reopening' | null;
 
-const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
+/** host[:port] of a URL for link text; an unparsable value is shown as is. */
+export function hostOf(url: string): string {
+  try { return new URL(url).host; } catch { return url; }
+}
 
 /** "Only you@example.com can open it" / "Anyone with the link can open it". */
 function whoCanOpen(rules: readonly string[]): string {
@@ -91,7 +94,7 @@ export function useTunnelActions({ name, tunnel, access, onOpen, onClose }: {
 
   // Stable content: polling re-renders must not restart the notice's dismiss timer.
   const toast = useMemo(() => notice && createPortal(<Toast tone={notice.tone} onDismiss={dismiss}
-    message={<>{notice.message}{notice.url && <> <a className="tunnel-notice-link" href={notice.url} target="_blank" rel="noreferrer">{host(notice.url)}</a></>}</>}
+    message={<>{notice.message}{notice.url && <> <a className="tunnel-notice-link" href={notice.url} target="_blank" rel="noreferrer">{hostOf(notice.url)}</a></>}</>}
     action={notice.url && !notice.copied ? <button type="button" className="button tunnel-copy-action" onClick={() => void copy(notice.url!)}><Copy size={14} />Copy link</button> : undefined} />, document.body),
   [notice, dismiss]);
 
