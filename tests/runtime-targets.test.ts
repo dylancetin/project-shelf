@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import path from 'node:path';
 import { createApp } from '../server/app';
+import { TRUSTED_PANEL_ORIGIN } from '../server/config';
+import { createRuntimeTargets, type PanelRequest } from '../server/runtime-targets';
 import type { AgentServer } from '../shared/agent-servers';
 import { resolveRuntimeTargets, type RuntimeTarget, type RuntimeTargetInput, type RuntimeTargetsResponse } from '../shared/runtime-targets';
 import type { Project, RunStatus } from '../shared/types';
@@ -202,5 +205,45 @@ describe('GET /api/runtime-targets', () => {
     expect(await targets('http://beelinkk:4958/', { port: 4958 })).toEqual({ targets: [] });
     expect((await targets('http://beelinkk:4958/')).targets).toHaveLength(1);
     expect(await targets('http://shelf.test/manage')).toEqual({ targets: [] });
+  });
+});
+
+describe('server runtime-target assembly', () => {
+  let root: string;
+  let app: Awaited<ReturnType<typeof createApp>>;
+  beforeEach(async () => {
+    root = await fixture();
+    app = await createApp({
+      dbPath: path.join(root, 'panel.sqlite'), bootstrap: false, initialSettings: { roots: [], hostnames: ['devbox.lan'] },
+      processOptions: { stopGraceMs: 100 }, agentSupervisor: new FakeAgentSupervisor(), t3Threads: activeThreads,
+    });
+  });
+  afterEach(async () => { await app.close(); await cleanup(root); });
+
+  test('asks only for previews on the page port and never resolves the panel’s own origins or listener port', async () => {
+    const ports: (number | undefined)[] = [];
+    const runtimeTargets = createRuntimeTargets({
+      projects: app.projects, store: app.store,
+      agentServers: { list: port => { ports.push(port); return app.agentServers.list(port); } },
+    });
+    const added = await app.agentServers.add({ name: 'Preview', cwd: root, command: 'fixture', threadId: 'fixture-thread' });
+    app.store.insert(project(root, { name: 'Web', port: 6200 }));
+    app.store.insert(project(root, { name: 'Proxied', url: `${TRUSTED_PANEL_ORIGIN}/` }));
+    const reached = { url: new URL('http://devbox.lan:4958/api/runtime-targets'), port: 4958 };
+    const resolve = async (page: string, panel: PanelRequest = reached) => names(await runtimeTargets.resolve(new URL(page), panel));
+
+    expect(await resolve('http://devbox.lan:6200/')).toEqual(['Web']);
+    expect(await resolve(`http://beelinkk:${added.port}/`)).toEqual(['Preview']);
+    expect(await resolve('https://devbox.lan/')).toEqual([]);
+    expect(ports).toEqual([6200, added.port, 443]);
+    // The trusted TLS proxy origin is the panel whichever address the request came in on.
+    expect(await resolve(`${TRUSTED_PANEL_ORIGIN}/manage`)).toEqual([]);
+    app.store.insert(project(root, { name: 'On the panel port', port: 4958 }));
+    expect(await resolve('http://devbox.lan:4958/')).toEqual([]);
+    expect(await resolve('http://beelinkk:4958/', { url: new URL('http://beelinkk:4958/'), port: undefined })).toEqual([]);
+    expect(await resolve('http://devbox.lan:4958/', { url: new URL('http://beelinkk:4959/'), port: undefined })).toEqual(['On the panel port']);
+    // Loopback pages are this server's only when the panel itself was reached on loopback.
+    expect(await resolve('http://localhost:6200/')).toEqual([]);
+    expect(await resolve('http://localhost:6200/', { url: new URL('http://127.0.0.1:4958/'), port: 4958 })).toEqual(['Web']);
   });
 });

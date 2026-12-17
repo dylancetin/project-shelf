@@ -21,8 +21,8 @@ import type { AgentSupervisor } from './agent-supervisor';
 import { authorizeMcp, handleAgentMcp, mcpCredential } from './agent-mcp';
 import type { T3Threads } from './t3-threads';
 import { TunnelManager, type TunnelOptions } from './tunnels';
-import { isLoopbackHostname } from '../shared/hostnames';
-import { effectivePort, resolveRuntimeTargets, type RuntimeTargetsResponse } from '../shared/runtime-targets';
+import type { RuntimeTargetsResponse } from '../shared/runtime-targets';
+import { createRuntimeTargets } from './runtime-targets';
 import { EXTENSION_BRIDGE_MARKER, EXTENSION_BRIDGE_MARKER_VALUE, EXTENSION_BRIDGE_PATH } from '../shared/extension-bridge';
 import { EMBED_PAGE, embedFramingPolicy } from './embed';
 import { TunnelAccessResolver } from './tunnel-access';
@@ -134,6 +134,7 @@ export async function createApp(options: AppOptions) {
   const projects = new ProjectService({ store, processes, tunnels, accessResolver, closing: () => closing, launchOptions: options.launchOptions });
   // Open tunnels follow their target's current port and effective access; a deleted target closes its tunnel.
   tunnels.targets = { project: id => projects.tunnelTarget(id), agent: id => agentServers.tunnelTarget(id) };
+  const runtimeTargets = createRuntimeTargets({ projects, agentServers, store });
   // Restore routes, DNS, access and the connector for tunnels left open before this start.
   void tunnels.reconcile();
   const agentToken = mcpCredential(options.dbPath);
@@ -208,15 +209,7 @@ export async function createApp(options: AppOptions) {
     let page: URL;
     try { page = new URL(address); } catch { throw new ApiError(400, 'url must be an absolute http or https address'); }
     if (page.protocol !== 'http:' && page.protocol !== 'https:') throw new ApiError(400, 'url must be an absolute http or https address');
-    // Only a preview on this port can match, so skip checking every preview's systemd unit and listener.
-    const agentServersOnPort = await agentServers.list(effectivePort(page));
-    const reached = new URL(c.req.url);
-    const targets = resolveRuntimeTargets(page, {
-      projects: projects.list(),
-      agentServers: agentServersOnPort,
-      hostnames: store.settings().hostnames,
-      panel: { port: c.env.panelPort ?? null, origins: [reached.origin, TRUSTED_PANEL_ORIGIN], loopback: isLoopbackHostname(reached.hostname) },
-    });
+    const targets = await runtimeTargets.resolve(page, { url: new URL(c.req.url), port: c.env.panelPort });
     return json({ targets } satisfies RuntimeTargetsResponse);
   });
   router.get('/api/projects', () => json({ projects: projects.list() }));
