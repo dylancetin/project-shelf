@@ -5,7 +5,7 @@ import { manageProjectHref } from '../../shared/projects';
 import type { RuntimeTarget } from '../../shared/runtime-targets';
 import { tunnelAccessStale, tunnelPort } from '../../shared/tunnels';
 import type { Project, RunMode } from '../../shared/types';
-import { api, errorMessage } from '../api';
+import { api, errorMessage, launchAndOpenTunnel } from '../api';
 import { ErrorNotice, Spinner } from '../components';
 import { accessSourceText, staleWords, TunnelAccessLine, TunnelButtons, TunnelStaleNotice, useTunnelActions } from '../Tunnel';
 import { alternateHostLinks, describeTarget, MODE_LABEL, uptimeLabel, type TargetKey, type TargetView } from './model';
@@ -84,13 +84,7 @@ function ProjectControls({ project, hostnames, pageHost, onChanged }: ControlsPr
     </div>
     <Facts view={view} />
     <TunnelRow view={view} blocked={tunnelBlocked}
-      onOpen={async () => {
-        // Same as the dashboard: start or reuse development, wait until it answers, then open the tunnel.
-        if (!(status === 'running' && mode === 'prod')) changed((await api.launch(project.id)).project);
-        const result = await api.openTunnel(project.id);
-        changed(result.project);
-        return result.tunnel;
-      }}
+      onOpen={() => launchAndOpenTunnel(project, changed)}
       onClose={async () => changed((await api.closeTunnel(project.id)).project)} />
     <HostLinks view={view} active={active} hostnames={hostnames} pageHost={pageHost} />
     <a className="button embed-manage-link" href={manageProjectHref(project.id)} target="_blank" rel="noreferrer">

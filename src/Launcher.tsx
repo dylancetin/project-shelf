@@ -6,7 +6,7 @@ import { CSS } from '@dnd-kit/utilities';
 import type { Project, ProjectKind, RunMode } from '../shared/types';
 import type { SearchEngine } from '../shared/search';
 import { bookmarkUrl, searchBookmarks } from '../shared/browser-bookmarks';
-import { api, isActive, projectUrl } from './api';
+import { api, isActive, launchAndOpenTunnel, projectUrl } from './api';
 import { projectTunnelAccess, tunnelPort } from '../shared/tunnels';
 import { TunnelControls } from './Tunnel';
 import { IconButton, ProjectAvatar, Spinner } from './components';
@@ -138,19 +138,11 @@ function DestinationLink({ destination: { project, url }, group, orderDisabled, 
     ? `${project.runtime.status === 'stopping' ? 'Stopping' : launching ? 'Starting development for' : 'Working on'} ${project.name}`
     : active ? `${runtimeName} is running — stop ${project.name}`
     : project.devCommand ? `Run development for ${project.name}` : 'Add a development command in project details';
-  const serving = running && project.runtime.mode === 'prod';
   const tunnelBlocked = !available ? 'Reconnect to open a Cloudflare tunnel'
     : !tunnelPort(project) ? 'Configure a project port to open a Cloudflare tunnel'
     : active && project.runtime.mode === 'build' ? 'Wait for the build to finish before opening a tunnel'
     : project.runtime.status === 'stopping' ? `Wait for ${project.name} to stop`
     : !active && !project.devCommand ? 'Add a development command in project details' : null;
-  async function openTunnel() {
-    // Starts or reuses development and waits until it answers locally; production is used as is.
-    if (!serving) onProjectChange((await api.launch(project.id)).project);
-    const result = await api.openTunnel(project.id);
-    onProjectChange(result.project);
-    return result.tunnel;
-  }
   return <div ref={setNodeRef} className={`launcher-entry${project.kind === 'project' ? ' launcher-project' : ''}${isDragging ? ' launcher-entry-dragging' : ''}`} style={{ transform: CSS.Transform.toString(transform), transition }}>
     <button type="button" ref={setActivatorNodeRef} className="icon-button launcher-drag-handle" {...attributes} {...listeners} disabled={orderDisabled} aria-label={`Reorder ${project.name}`} title={orderDisabled ? 'Clear search and reconnect to reorder; wait if an order is saving' : 'Drag to change saved order; Space and arrow keys also work'} onPointerDownCapture={onPrepareDrag} onMouseDown={event => { onPrepareDrag(); listeners?.onMouseDown?.(event); }} onTouchStart={event => { onPrepareDrag(); listeners?.onTouchStart?.(event); }} onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') onPrepareDrag(); listeners?.onKeyDown?.(event); }}><DotsSixVertical size={15} /></button>
     <ProjectLink project={project} onOpen={onOpen} busy={launching} className="launcher-link" title={`${project.name}\n${project.kind === 'project' ? 'Start development, then open ' : ''}${url}`} aria-label={project.name}>
@@ -164,7 +156,7 @@ function DestinationLink({ destination: { project, url }, group, orderDisabled, 
       </IconButton>
       <IconButton disabled={!available || working || active || !project.buildCommand} label={`Build ${project.name}`} title={project.buildCommand ? `Build ${project.name}` : 'Add a build command in project details'} onClick={() => onAction('build')}><Hammer size={15} aria-hidden="true" /></IconButton>
       <IconButton disabled={!available || working || active || !project.prodCommand} label={`Run production for ${project.name}`} title={project.prodCommand ? `Build and run production for ${project.name}` : 'Add a production command in project details'} onClick={() => onAction('prod')}><RocketLaunch size={15} aria-hidden="true" /></IconButton>
-      <TunnelControls name={project.name} tunnel={project.runtime.tunnel} access={projectTunnelAccess(project)} disabledReason={tunnelBlocked} className="launcher-tunnel" onOpen={openTunnel} onClose={async () => onProjectChange((await api.closeTunnel(project.id)).project)} />
+      <TunnelControls name={project.name} tunnel={project.runtime.tunnel} access={projectTunnelAccess(project)} disabledReason={tunnelBlocked} className="launcher-tunnel" onOpen={() => launchAndOpenTunnel(project, onProjectChange)} onClose={async () => onProjectChange((await api.closeTunnel(project.id)).project)} />
     </div>}
   </div>;
 }
