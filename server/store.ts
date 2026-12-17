@@ -66,6 +66,16 @@ export function readSettings(preferences: Preferences): Settings | null {
 }
 
 /**
+ * Opens the panel database with its connection pragmas (WAL, busy timeout, foreign keys): the one
+ * place that does, shared by Store and the `bun run pair` CLI. No tables, directories or settings.
+ */
+export function openPanelDatabase(filename: string): Database {
+  const db = new Database(filename, { create: true, strict: true });
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+  return db;
+}
+
+/**
  * Owns the panel database: opens it, keeps the `projects` table and preferences, and hands out the
  * repositories that own the other tables. Each repository is created (and creates its tables) on
  * first use, by the service that needs it.
@@ -78,8 +88,7 @@ export class Store {
 
   constructor(filename: string, initialSettings: Partial<Settings> = {}) {
     if (filename !== ':memory:') mkdirSync(path.dirname(path.resolve(filename)), { recursive: true });
-    this.db = new Database(filename, { create: true, strict: true });
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+    this.db = openPanelDatabase(filename);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS projects (
         id TEXT PRIMARY KEY,

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createApp } from '../server/app';
 import { deviceName } from '../server/auth';
+import { openPanelDatabase } from '../server/store';
 import { startServer } from '../server/index';
 import { runPairCommand } from '../scripts/pair';
 import { PAIRING_CODE_TTL_MS, SESSION_COOKIE, UNPAIRED_CODE, type AuthStatus, type DeviceSession } from '../shared/auth';
@@ -264,6 +266,16 @@ describe('device pairing', () => {
     expect(app.auth.sessions(null)).toEqual([]);
     expect(() => runPairCommand(['--bogus'], dbPath)).toThrow('Usage');
     expect(() => runPairCommand([], path.join(root, 'missing.sqlite'))).toThrow('No panel database');
+    expect(existsSync(path.join(root, 'missing.sqlite'))).toBe(false);
+  });
+
+  test('the server and the recovery CLI open the panel database with the same pragmas', () => {
+    const db = openPanelDatabase(path.join(root, 'fresh.sqlite'));
+    try {
+      expect(db.query('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'wal' });
+      expect(db.query('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
+      expect(db.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 5000 });
+    } finally { db.close(); }
   });
 
   test('the client address comes from the Bun listener', async () => {

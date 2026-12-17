@@ -5,20 +5,18 @@
  * Uses the same database as the server (PANEL_DB_PATH or data/panel.sqlite). The database is in WAL
  * mode, so this works while the server runs; the server reads pairing state on every request.
  */
-import { Database } from 'bun:sqlite';
 import { existsSync } from 'node:fs';
 import { DeviceAuth } from '../server/auth';
 import { DEFAULT_PORT, panelDbPath } from '../server/config';
-import { Preferences, readSettings } from '../server/store';
+import { openPanelDatabase, Preferences, readSettings } from '../server/store';
 import { PAIR_HASH_PREFIX } from '../shared/auth';
 
 export function runPairCommand(args: string[], dbPath: string, env: Record<string, string | undefined> = process.env): string {
   const unknown = args.filter(arg => arg !== '--off');
   if (unknown.length) throw new Error(`Unknown argument: ${unknown[0]}. Usage: bun run pair [--off]`);
   if (!existsSync(dbPath)) throw new Error(`No panel database at ${dbPath}. Start Project Shelf once, or set PANEL_DB_PATH to the database the server uses.`);
-  const db = new Database(dbPath, { strict: true });
+  const db = openPanelDatabase(dbPath);
   try {
-    db.exec('PRAGMA busy_timeout = 5000;');
     const auth = new DeviceAuth(db);
     if (args.includes('--off')) {
       auth.disable();
