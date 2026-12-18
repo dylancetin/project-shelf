@@ -5,6 +5,7 @@ import { api, errorMessage, isActive } from './api';
 import { Dialog, ErrorNotice, Field, IconButton, ProjectAvatar, Spinner, Status } from './components';
 import { HostnameSelect, OpenLink, type OpenProject } from './project-links';
 import { useServerAvailable } from './connection';
+import { copyText } from './clipboard';
 import { parseTunnelAccess, projectTunnelAccess, tunnelAccessStale, type TunnelAccessMode } from '../shared/tunnels';
 import { staleWords, TunnelStaleNotice, useTunnelActions } from './Tunnel';
 import { savedTunnelMode, TunnelAccessField, tunnelRulesProblem } from './TunnelAccessField';
@@ -175,8 +176,8 @@ function LogsPanel({ project }: { project: Project }) {
   useEffect(() => { if (follow && terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight; }, [logs, follow, filter]);
   const shown = filter === 'errors' ? logs.filter(line => line.stream === 'stderr') : logs;
   async function copyLogs() {
-    try { await navigator.clipboard.writeText(shown.map(line => line.text).join('\n')); setCopied(true); window.setTimeout(() => setCopied(false), 2200); }
-    catch { setError('Clipboard is unavailable in this browser. Use Download to save the output.'); }
+    if (await copyText(shown.map(line => line.text).join('\n'))) { setCopied(true); window.setTimeout(() => setCopied(false), 2200); }
+    else setError('Clipboard is unavailable in this browser. Use Download to save the output.');
   }
   function download() {
     const blob = new Blob([shown.map(line => `[${line.timestamp}] [${line.stream}] ${line.text}`).join('\n')], { type: 'text/plain' });
