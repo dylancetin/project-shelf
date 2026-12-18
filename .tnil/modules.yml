@@ -1,5 +1,5 @@
-# Modules of project-shelf (dev-server-panel): one Bun package, no workspaces. tnil/depgraph config, used with
-# `tnil check <checkout> --config tnil`. Format: hackatum26 apps/depgraph/modules/README.md. Written 2026-12-16 for the
+# Modules of project-shelf (dev-server-panel): one Bun package, no workspaces. tnil/depgraph config, found by
+# `tnil check <checkout>` in .tnil/. Format: hackatum26 apps/depgraph/modules/README.md. Written 2026-12-16 for the
 # tnil architecture loop; updated 2026-12-18 after it: the embed kit has its own folders, src/web-sdk and src/web-ui-kit,
 # each a module.
 source:

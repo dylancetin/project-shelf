@@ -8,11 +8,12 @@ Configuration for the tnil architecture pipeline (depgraph static analysis, arch
   and the dependency graph. The code had no violations when it was derived. The rules are not reviewed yet
   (`reviewed: false`).
 
-Run it from the repository root on a frozen snapshot, never the live checkout:
+tnil picks up `.tnil/` in the analysed checkout by itself, so no `--config` is needed. Run it on a frozen snapshot,
+never the live checkout:
 
 ```sh
 git worktree add --detach /tmp/tnil-snap HEAD && (cd /tmp/tnil-snap && bun install)
-node <hackatum26>/apps/tnil/bin/tnil.mjs check /tmp/tnil-snap --config "$PWD/tnil" --out <run-dir> --json --no-preview
+node <hackatum26>/apps/tnil/bin/tnil.mjs check /tmp/tnil-snap --out <run-dir> --json --no-preview
 git worktree remove --force /tmp/tnil-snap
 ```
 

@@ -72,7 +72,7 @@ The smoke script accepts a different base URL: `bun scripts/smoke.ts http://127.
 | `tests/` | Bun tests using disposable directories and processes |
 | `scripts/smoke.ts` | End-to-end API checks with cleanup |
 | `deploy/project-shelf.service` | User systemd service for this checkout |
-| `tnil/` | Architecture analysis config for tnil: the module partition (`modules.yml`) and the derived rule registry (`registry.yml`); see `tnil/README.md` |
+| `.tnil/` | Architecture analysis config for tnil: the module partition (`modules.yml`) and the derived rule registry (`registry.yml`); see `.tnil/README.md` |
 
 `IMPLEMENTATION.md` describes the original API contract; `shared/types.ts` and the implementation are authoritative. Update relevant documentation when behavior changes.
 
