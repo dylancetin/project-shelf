@@ -1,0 +1,407 @@
+# Architecture rule registry of project-shelf (code), derived by arch-agent rules (anthropic-env/claude-opus-5-5) at 32bc150791.
+# Review every rule, then set reviewed: true. Format: apps/arch-agent/README.md ("Rule registry").
+version: 1
+repo: project-shelf
+commit: 32bc150791
+derived_by: arch-agent rules
+reviewed: false
+notes: The repository has no architecture tests (list_rule_sources is empty), so no rule is 'declared'; the rules come from AGENTS.md's code
+  map and invariants (origin inferred) and from the rubric. A package-level cycle rule is left out because each module here is a single
+  folder, so it would only repeat no-module-cycles (the overview also reports 0 file cycles). Frontend UX conventions (aesthetics,
+  accessibility, polling cleanup) and the extension delivery process are behavioural, not architectural, so they are left out. Security
+  invariants (same-origin checks, filesystem containment) also need runtime tests rather than structural checks. scripts/ -> server/ imports
+  (scripts/pair.ts) are allowed on purpose.
+styles:
+  - id: code-layered-modules
+    part: code
+    name: Layered (layered modules around a shared kernel, modular-monolith boundaries)
+    description: "One Bun/TypeScript repository with a Hono server and React browser apps. Modules form strict layers: shared/ (pure contracts
+      and rules, no dependencies, Ca 75 / Ce 0) at the bottom; src/web-sdk (API client) on shared; src/web-ui-kit on web-sdk+shared; the
+      dashboard (src/ root) and src/embed on the kit/sdk/shared but never on each other; extension/src on shared and the dashboard entry
+      src/index.tsx only; server/ on shared only; scripts/ on top. Inside server/ there is a layered composition: index.ts entry -> app.ts
+      composition root and thin routes -> use-case/service files (projects.ts, processes.ts, tunnels.ts, agent-servers.ts...) ->
+      repositories (store.ts, tunnel-store.ts, agent-server-store.ts) -> config.ts. No cycles at file or module level."
+    sources:
+      - "rubric: Layered"
+      - "rubric: Modular monolith"
+      - AGENTS.md:30-75 (code map)
+      - AGENTS.md:146 (backend/frontend split)
+      - E2 module metrics
+      - E5 layer matrix
+rules:
+  - id: shared-depends-on-nothing
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:34
+    statement: shared/ (the contracts shared by server and browser) imports no other module.
+    rationale: shared/ is the kernel every module depends on (Ca 75, Ce 0); AGENTS.md describes it as shared contracts and pure rules.
+    kind: dependency
+    from:
+      modules:
+        - shared
+    to:
+      modules:
+        - server
+        - client
+        - embed
+        - extension
+        - scripts
+        - web-sdk
+        - web-ui-kit
+  - id: shared-pure-no-packages
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:53-54
+    statement: "shared/ is pure and runtime-neutral: it imports or re-exports only relative files, never packages or runtime modules (node:,
+      bun:, hono, react)."
+    rationale: shared/projects.ts and shared/logs.ts are described as pure and are bundled into both server and browser; all 15 shared files
+      follow this today.
+    kind: content
+    files:
+      modules:
+        - shared
+    forbid: ^\s*(import|export)\b.*\bfrom\s+['"][^.'"]
+  - id: server-only-shared
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:146
+    statement: server/ imports other modules only from shared/ (never browser code or scripts).
+    rationale: AGENTS.md splits work into backend (server/) and frontend (src/) agreeing only on shared/types.ts; all 40 cross-module server
+      imports target shared/.
+    kind: dependency
+    from:
+      modules:
+        - server
+    to:
+      parts:
+        - code
+    allow:
+      - modules:
+          - shared
+    relation: cross_module
+  - id: browser-no-server
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:146
+    statement: Browser code (dashboard src/, src/embed, src/web-sdk, src/web-ui-kit, extension/src) never imports server/; it talks to the
+      server over HTTP via the API client.
+    rationale: Server code uses bun:sqlite/node APIs and must not be bundled into the browser; 0 such imports today.
+    kind: dependency
+    from:
+      modules:
+        - client
+        - embed
+        - web-sdk
+        - web-ui-kit
+        - extension
+    to:
+      modules:
+        - server
+  - id: web-sdk-only-shared
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:62
+    statement: src/web-sdk (browser SDK shared by dashboard, extension new tab and /embed.html) imports other modules only from shared/.
+    rationale: The SDK sits below every browser app; it must not depend on the UI kit or on any app.
+    kind: dependency
+    from:
+      modules:
+        - web-sdk
+    to:
+      parts:
+        - code
+    allow:
+      - modules:
+          - shared
+    relation: cross_module
+  - id: web-ui-kit-only-sdk-shared
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:63-64
+    statement: src/web-ui-kit imports other modules only from shared/ and src/web-sdk, never from the dashboard or src/embed.
+    rationale: The kit is shared with /embed.html; dashboard-only labels and link widgets are deliberately kept in src/project-labels.ts and
+      src/project-links.tsx outside the kit (AGENTS.md:64).
+    kind: dependency
+    from:
+      modules:
+        - web-ui-kit
+    to:
+      parts:
+        - code
+    allow:
+      - modules:
+          - shared
+          - web-sdk
+    relation: cross_module
+  - id: embed-no-dashboard
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:61
+    statement: src/embed (the framed /embed.html controls page) imports other modules only from shared/, src/web-sdk and src/web-ui-kit, never
+      from the dashboard (src/ root).
+    rationale: The embed is a separate small page reusing only the SDK and kit; 0 violations over 40 imports.
+    kind: dependency
+    from:
+      modules:
+        - embed
+    to:
+      parts:
+        - code
+    allow:
+      - modules:
+          - shared
+          - web-sdk
+          - web-ui-kit
+    relation: cross_module
+  - id: dashboard-no-embed
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:62-63
+    statement: The dashboard (files directly under src/) imports other modules only from shared/, src/web-sdk and src/web-ui-kit, never from
+      src/embed or extension.
+    rationale: Code reused by dashboard and embed lives in the SDK/kit, not in either app; 0 violations over 90 imports.
+    kind: dependency
+    from:
+      modules:
+        - client
+    to:
+      parts:
+        - code
+    allow:
+      - modules:
+          - shared
+          - web-sdk
+          - web-ui-kit
+    relation: cross_module
+  - id: extension-dashboard-via-index
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:65
+    statement: extension/src imports shared/ and reaches the dashboard only through its public entry src/index.tsx (mountShelfApp); no other
+      dashboard, SDK, kit or embed file.
+    rationale: src/index.tsx is documented as the dashboard entry for the extension new-tab page; the only extension->client import is
+      extension/src/newtab.tsx:3 -> src/index.tsx.
+    kind: dependency
+    from:
+      modules:
+        - extension
+    to:
+      parts:
+        - code
+    allow:
+      - modules:
+          - shared
+      - paths:
+          - src/index.tsx
+    relation: cross_module
+  - id: no-imports-of-scripts
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:73
+    statement: No application module imports scripts/; scripts are top-level tools (smoke, pair, build, import-bangs).
+    rationale: scripts/ has Ca 0; scripts may use server/ and shared/ but nothing depends on them.
+    kind: dependency
+    from:
+      parts:
+        - code
+    to:
+      modules:
+        - scripts
+    relation: cross_module
+  - id: no-module-cycles
+    style: code-layered-modules
+    origin: rubric
+    source: "rubric: Modular monolith / Modules do not depend on each other in both directions"
+    statement: No two modules depend on each other in both directions.
+    kind: cycle
+    files:
+      parts:
+        - code
+    level: module
+  - id: server-app-only-from-index
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:36-38
+    statement: server/app.ts (composition root and routes) is imported only by server/index.ts, and server/index.ts (entry point) is imported by
+      nothing.
+    rationale: Composition root and entry sit at the top of the server; services must not reach back into them.
+    kind: dependency
+    from:
+      parts:
+        - code
+    to:
+      paths:
+        - server/app.ts
+        - server/index.ts
+    except_from:
+      - server/index.ts
+  - id: server-config-leaf
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:37
+    statement: server/config.ts (installation constants, free of import side effects) imports no other server file (shared/ only).
+    rationale: config.ts is imported by 8 files including scripts/pair.ts; keeping it a leaf keeps it side-effect free.
+    kind: dependency
+    from:
+      paths:
+        - server/config.ts
+    to:
+      modules:
+        - server
+  - id: server-repositories-no-services
+    style: code-layered-modules
+    origin: rubric
+    source: "rubric: Layered / A lower layer never depends on a higher one"
+    statement: The repositories server/store.ts, server/tunnel-store.ts and server/agent-server-store.ts do not import routes, the composition
+      root or the use-case/service files above them (app, index, bootstrap, projects, processes, tunnels, agent-servers, agent-supervisor,
+      agent-mcp, scanner, auth, ...).
+    rationale: AGENTS.md:41-42 calls these the repositories owning the SQL; today they import only config.ts, tunnel-access.ts (pure resolver)
+      and each other.
+    kind: dependency
+    from:
+      paths:
+        - server/store.ts
+        - server/tunnel-store.ts
+        - server/agent-server-store.ts
+    to:
+      modules:
+        - server
+      name: ^(app|index|bootstrap|projects|processes|process-groups|project-view|launch|tunnels|cloudflare|tunnel-connector|tunnel-names|agent-servers|agent-supervisor|agent-mcp|t3-threads|runtime-targets|scanner|bookmarks|logos|auth|embed|search|validation)$
+  - id: server-processes-no-tunnels
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:43
+    statement: "server/processes.ts and server/process-groups.ts (process groups, lifecycle, logs) have no tunnel or access knowledge: they
+      import no tunnel*, cloudflare, project-owner or auth file and not shared/tunnels.ts."
+    rationale: AGENTS.md:43 states processes.ts has 'no tunnel or access knowledge'; tunnels survive process exit (AGENTS.md:100).
+    kind: dependency
+    from:
+      paths:
+        - server/processes.ts
+        - server/process-groups.ts
+    to:
+      paths:
+        - server/tunnel*.ts
+        - server/cloudflare.ts
+        - server/project-owner.ts
+        - server/auth.ts
+        - shared/tunnels.ts
+  - id: sqlite-only-in-stores
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:41-42
+    statement: "Only the SQLite repositories import bun:sqlite: server/store.ts, server/tunnel-store.ts, server/agent-server-store.ts, the
+      DeviceAuth store server/auth.ts and the read-only T3 reader server/t3-threads.ts."
+    rationale: AGENTS.md:42 calls tunnel-store/agent-server-store 'the only SQL' for their tables; scripts/pair.ts reuses openPanelDatabase from
+      store.ts.
+    kind: content
+    files:
+      parts:
+        - code
+      name: ^(?!(store|tunnel-store|agent-server-store|auth|t3-threads)$).*
+    forbid: from ['"]bun:sqlite['"]
+  - id: sql-statements-only-in-stores
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:42
+    statement: SQL calls (db.query/exec/prepare/run/transaction) appear in server/ and scripts/ only inside store.ts, tunnel-store.ts,
+      agent-server-store.ts, auth.ts and t3-threads.ts.
+    rationale: Repositories own the tables; services use their methods (AGENTS.md:41-42, parameterized queries per AGENTS.md:95).
+    kind: content
+    files:
+      modules:
+        - server
+        - scripts
+      name: ^(?!(store|tunnel-store|agent-server-store|auth|t3-threads)$).*
+    forbid: \b(db|database)\.(query|exec|prepare|run|transaction)\(
+  - id: http-framework-only-in-route-files
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:38
+    statement: "Hono is imported only by the HTTP surface: server/app.ts (thin routes), server/auth.ts (auth gate and /api/auth routes) and
+      server/agent-mcp.ts (MCP endpoint); services and repositories stay HTTP-agnostic."
+    rationale: "AGENTS.md:38: routes parse, validate, call a service and return JSON; ProjectService is shared by HTTP routes and MCP tools
+      (AGENTS.md:40)."
+    kind: content
+    files:
+      parts:
+        - code
+      name: ^(?!(app|auth|agent-mcp)$).*
+    forbid: from ['"]hono(/[^'"]*)?['"]
+  - id: server-spawn-only-in-process-managers
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:96-98
+    statement: In server/, child processes are started only by server/processes.ts (isolated process groups of managed projects) and
+      server/agent-supervisor.ts; discovery (scanner.ts) and every other server file never spawn or execute commands.
+    rationale: Discovery must not execute project code (AGENTS.md:96); each managed command has an isolated process group (AGENTS.md:98).
+    kind: content
+    files:
+      modules:
+        - server
+      name: ^(?!(processes|agent-supervisor)$).*
+    forbid: Bun\.spawn|Bun\.\$|child_process|\bspawnSync\(|\bexecSync\(|\bexecFile(Sync)?\(
+  - id: api-calls-through-web-sdk
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:115
+    statement: "Dashboard, embed and UI-kit code reach /api only through the src/web-sdk API client: no '/api' path literal outside src/web-sdk."
+    rationale: AGENTS.md:115 'Use the existing API client rather than scattering fetch calls'; the only /api fetch is src/web-sdk/api.ts:26.
+    kind: content
+    files:
+      modules:
+        - client
+        - embed
+        - web-ui-kit
+    forbid: "['\"`]/api[/$`'\"]"
+  - id: embed-host-messaging-only-in-host
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:61
+    statement: Within src/, window messaging with a frame host (postMessage or 'message' listeners) happens only in src/embed/host.ts.
+    rationale: The embed talks to its host only through the shared/embed.ts contract; src/embed/host.ts:22,107 are the only uses in src/.
+    kind: content
+    files:
+      paths:
+        - src/**
+      name: ^(?!host$).*
+    forbid: postMessage\(|addEventListener\(['"]message['"]
+  - id: embed-host-uses-shared-contract
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:55
+    statement: src/embed/host.ts, the embed's host channel, imports the shared/embed.ts contract (message parsers and settings) rather than
+      defining its own.
+    rationale: shared/embed.ts is the contract between /embed.html and its frame host, also used by the extension and server/embed.ts.
+    kind: content
+    files:
+      paths:
+        - src/embed/host.ts
+    require: from ['"](\.\./)+shared/embed['"]
+  - id: thin-routes
+    style: code-layered-modules
+    origin: rubric
+    source: "rubric: MVC (web layer) / Controllers do not contain business logic"
+    statement: Route handlers in server/app.ts, server/auth.ts and server/agent-mcp.ts only parse, validate, call a service and return JSON;
+      use-cases live in services such as ProjectService (server/projects.ts).
+    kind: manual
+    review: Look for lifecycle, locking, tunnel, filesystem or SQL logic written inline in Hono handlers, and for MCP tools that duplicate
+      ProjectService use-cases instead of calling them (AGENTS.md:38, :40).
+  - id: single-dto-mappings
+    style: code-layered-modules
+    origin: inferred
+    source: AGENTS.md:44, AGENTS.md:60
+    statement: "Wire DTOs are built in one place each: projectView (server/project-view.ts) for Project and agentServerView for AgentServer;
+      shapes follow shared/types.ts and shared/agent-servers.ts."
+    kind: manual
+    review: Check that routes, MCP tools and services do not assemble Project/AgentServer response objects by hand or return storage rows directly.
+  - id: responsibilities-and-god-files
+    style: code-layered-modules
+    origin: rubric
+    source: "rubric: Every style / Responsibilities sit in the right place"
+    statement: "Responsibilities stay where the code map puts them: no business rules in React components when a pure shared/ or src/*.ts helper
+      exists, no persistence outside the stores, no god files (hotspots: server/agent-servers.ts, server/tunnels.ts, server/validation.ts,
+      src/AgentServers.tsx, src/App.tsx)."
+    kind: manual
+    review: Read hotspot files for mixed concerns; App.tsx should stay composition-only (AGENTS.md:66), ManageView receives state as props
+      (AGENTS.md:67), dashboard-only labels stay out of the UI kit (AGENTS.md:64).
