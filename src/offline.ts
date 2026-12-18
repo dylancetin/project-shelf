@@ -1,6 +1,6 @@
 import type { Project, Settings } from '../shared/types';
 import { DEFAULT_SEARCH_ENGINE, isSearchEngine } from '../shared/search';
-import { shelfPlatform } from './platform';
+import { shelfPlatform } from './web-sdk/platform';
 
 export const snapshotKey = 'project-shelf.snapshot.v1';
 type SavedProject = Omit<Project, 'runtime'>;

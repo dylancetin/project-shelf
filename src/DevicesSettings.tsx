@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ArrowClockwise, ArrowSquareOut, Check, Copy, Desktop, DeviceMobile, DeviceTablet, GlobeHemisphereWest, LinkSimple, LockSimple, PencilSimple, Plus, Power, PuzzlePiece, SignOut, Terminal, Trash, X } from '@phosphor-icons/react';
 import { type AuthStatus, type DeviceSession, type PairingCode } from '../shared/auth';
-import { api, errorMessage, isUnpaired } from './api';
-import { ErrorNotice, Field, IconButton, Spinner } from './components';
-import { copyText } from './clipboard';
+import { api, errorMessage, isUnpaired } from './web-sdk/api';
+import { ErrorNotice, Field, IconButton, Spinner } from './web-ui-kit/components';
+import { copyText } from './web-sdk/clipboard';
 import { useServerAvailable } from './connection';
 import { usePairing } from './Pairing';
 import { codeLifetime, defaultDeviceName, describeUserAgent, displayCode, deviceKind, formatCountdown, formatDate, inExtension, pairingLink, panelBaseUrl, relativeTime } from './devices';

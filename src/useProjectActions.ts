@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Project, ProjectKind, RunMode } from '../shared/types';
-import { api, errorMessage, projectUrl } from './api';
+import { api, errorMessage, projectUrl } from './web-sdk/api';
 import type { OpenProject } from './project-links';
 import { reorderPlan, type DragSnapshot } from './reorder';
 

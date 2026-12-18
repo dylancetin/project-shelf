@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowClockwise, DiscordLogo, GithubLogo, GitlabLogo, GoogleLogo, RedditLogo, Trash, YoutubeLogo, type Icon } from '@phosphor-icons/react';
 import { bookmarkUrl, searchBookmarks, type BookmarkNode, type BrowserFavicons } from '../shared/browser-bookmarks';
-import { errorMessage } from './api';
-import { Spinner } from './components';
-import { serviceIcon } from './service-icons';
+import { errorMessage } from './web-sdk/api';
+import { Spinner } from './web-ui-kit/components';
+import { serviceIcon } from './web-ui-kit/service-icons';
 import './bookmark-icons.css';
 
 interface IconContext {

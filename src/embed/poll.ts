@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { errorMessage, isUnpaired } from '../api';
+import { errorMessage, isUnpaired } from '../web-sdk/api';
 
 export interface Poll<T> {
   /** Null until the first answer for the current key. A failed refresh keeps the last answer. */

@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { FolderOpen, GlobeHemisphereWest, Plus, CaretDown, ArrowRight } from '@phosphor-icons/react';
 import type { Project, ProjectKind } from '../shared/types';
-import { api, errorMessage } from './api';
-import { Dialog, ErrorNotice, Field, Spinner } from './components';
+import { api, errorMessage } from './web-sdk/api';
+import { Dialog, ErrorNotice, Field, Spinner } from './web-ui-kit/components';
 import { useServerAvailable } from './connection';
 
 export function AddProjectDialog({ initialKind, onClose, onCreated }: { initialKind: ProjectKind; onClose: () => void; onCreated: (project: Project) => void }) {

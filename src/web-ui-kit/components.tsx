@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { X, CircleNotch, WarningCircle, Check } from '@phosphor-icons/react';
-import type { Project } from '../shared/types';
-import { remoteLogoUrl } from '../shared/logos';
+import type { Project } from '../../shared/types';
+import { remoteLogoUrl } from '../../shared/logos';
 import { serviceIcon } from './service-icons';
-import { apiAsset } from './platform';
+import { apiAsset } from '../web-sdk/platform';
 
 export function ShelfMark() {
   return <span className="shelf-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M5 23V6h4v17M12 23V4h4v19M19 23V9l4-1 3 14M3 24h23" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg></span>;

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent, type Ref } from 'react';
 import { ArrowLeft, WifiSlash, X } from '@phosphor-icons/react';
 import type { EmbedSurface, EmbedTab } from '../../shared/embed';
 import type { RuntimeTarget } from '../../shared/runtime-targets';
-import { IconButton, ProjectAvatar } from '../components';
+import { IconButton, ProjectAvatar } from '../web-ui-kit/components';
 import { Controls } from './Controls';
 import type { HostSettings } from './host';
 import { Logs, type LogsProps } from './Logs';

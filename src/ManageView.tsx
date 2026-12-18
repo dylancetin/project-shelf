@@ -3,8 +3,8 @@ import { SquaresFour, Play, Star, GlobeHemisphereWest, Plus, MagnifyingGlass, Ar
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Project, ProjectKind, RunMode, Settings } from '../shared/types';
-import { errorMessage, isActive, projectUrl } from './api';
-import { IconButton, ProjectAvatar, Spinner, Status } from './components';
+import { errorMessage, isActive, projectUrl } from './web-sdk/api';
+import { IconButton, ProjectAvatar, Spinner, Status } from './web-ui-kit/components';
 import { sourceLabel, urlLabel } from './project-labels';
 import { HostnameSelect, OpenLink, type OpenProject } from './project-links';
 import { useServerAvailable } from './connection';

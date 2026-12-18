@@ -4,8 +4,8 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities';
 import { ArrowDown, ArrowUp, DotsSixVertical } from '@phosphor-icons/react';
 import { moveItem } from '../shared/ordering';
-import { errorMessage } from './api';
-import { Dialog, ErrorNotice, IconButton, Spinner } from './components';
+import { errorMessage } from './web-sdk/api';
+import { Dialog, ErrorNotice, IconButton, Spinner } from './web-ui-kit/components';
 import './organize.css';
 
 export interface OrderItem { id: string; name: string; detail: string; icon: ReactNode }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { launchAndOpenTunnel } from '../src/api';
-import { configurePlatform } from '../src/platform';
+import { launchAndOpenTunnel } from '../src/web-sdk/tunnel-actions';
+import { configurePlatform } from '../src/web-sdk/platform';
 import type { Project, RunMode, RunStatus } from '../shared/types';
 
 afterEach(() => configurePlatform({}));

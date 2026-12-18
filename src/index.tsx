@@ -2,8 +2,8 @@ import React from 'react';
 import type { Root } from 'react-dom/client';
 import App from './App';
 import { PwaProvider } from './Pwa';
-import { configurePlatform, type ShelfPlatform } from './platform';
-import './styles.css';
+import { configurePlatform, type ShelfPlatform } from './web-sdk/platform';
+import './web-ui-kit/styles.css';
 
 export type { ShelfPlatform };
 

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowClockwise, Check, Copy, Eraser, MagnifyingGlass, TextAlignLeft, X } from '@phosphor-icons/react';
-import { copyText } from '../clipboard';
-import { IconButton, Spinner } from '../components';
+import { copyText } from '../web-sdk/clipboard';
+import { IconButton, Spinner } from '../web-ui-kit/components';
 import type { LogEntry } from '../../shared/logs';
 import { entriesAfter, filterEntries, markEnd, type ClearMark, type StreamFilter } from './model';
 

@@ -1,7 +1,7 @@
 import { CaretRight, Cloud, Play } from '@phosphor-icons/react';
 import type { RuntimeTarget } from '../../shared/runtime-targets';
 import { tunnelAccessStale } from '../../shared/tunnels';
-import { ProjectAvatar } from '../components';
+import { ProjectAvatar } from '../web-ui-kit/components';
 import { describeTarget, MODE_LABEL, type TargetKey } from './model';
 import { RuntimeStatus } from './parts';
 

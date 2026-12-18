@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { DownloadSimple, Check, ArrowClockwise, WifiSlash } from '@phosphor-icons/react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { readSnapshot } from './offline';
-import { shelfPlatform } from './platform';
+import { shelfPlatform } from './web-sdk/platform';
 
 interface InstallPrompt extends Event {
   prompt: () => Promise<void>;

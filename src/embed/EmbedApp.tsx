@@ -3,8 +3,8 @@ import type { AgentServer } from '../../shared/agent-servers';
 import type { EmbedSurface, EmbedTab } from '../../shared/embed';
 import { agentEntries, projectEntries } from '../../shared/logs';
 import type { RuntimeTarget } from '../../shared/runtime-targets';
-import { api, errorMessage } from '../api';
-import { Spinner } from '../components';
+import { api, errorMessage } from '../web-sdk/api';
+import { Spinner } from '../web-ui-kit/components';
 import { Bubble } from './Bubble';
 import { useEmbedHost, useFrameSettled } from './host';
 import {

@@ -1,11 +1,11 @@
-import type { Project, ProjectKind, RunMode, Settings, ScanResult, LogoFile, LogLine } from '../shared/types';
+import type { Project, ProjectKind, RunMode, Settings, ScanResult, LogoFile, LogLine } from '../../shared/types';
 import { shelfPlatform } from './platform';
-import type { AgentServer } from '../shared/agent-servers';
-import type { TunnelState } from '../shared/tunnels';
-import type { RuntimeTargetsResponse } from '../shared/runtime-targets';
-import { UNPAIRED_CODE, type AuthStatus, type DeviceSession, type PairingCode } from '../shared/auth';
+import type { AgentServer } from '../../shared/agent-servers';
+import type { TunnelState } from '../../shared/tunnels';
+import type { RuntimeTargetsResponse } from '../../shared/runtime-targets';
+import { UNPAIRED_CODE, type AuthStatus, type DeviceSession, type PairingCode } from '../../shared/auth';
 
-export { isActive, projectUrl } from '../shared/projects';
+export { isActive, projectUrl } from '../../shared/projects';
 
 /** A non-2xx API answer. `code` is the server's machine-readable reason, when it sends one. */
 export class ApiRequestError extends Error {
@@ -77,18 +77,6 @@ export const api = {
   scan: () => request<ScanResult>('/scan', body({})),
   importBookmarks: (html: string, localOnly: boolean) => request<{ added: number; skipped: number }>('/bookmarks/import', body({ html, localOnly })),
 };
-
-/**
- * Opens a project's Cloudflare tunnel the way Home and the embed both do: unless production is
- * already serving, start or reuse development and wait until it answers locally, then open the tunnel.
- * `onProject` receives each updated project (after launch, then after opening); errors propagate.
- */
-export async function launchAndOpenTunnel(project: Pick<Project, 'id' | 'runtime'>, onProject: (project: Project) => void): Promise<TunnelState> {
-  if (!(project.runtime.status === 'running' && project.runtime.mode === 'prod')) onProject((await api.launch(project.id)).project);
-  const result = await api.openTunnel(project.id);
-  onProject(result.project);
-  return result.tunnel;
-}
 
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';

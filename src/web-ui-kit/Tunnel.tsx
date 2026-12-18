@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowClockwise, ArrowUpRight, Cloud, CloudWarning, Copy, GlobeSimple, LockSimple, Warning } from '@phosphor-icons/react';
-import { describeTunnelAccess, describeTunnelSource, tunnelAccessStale, type TunnelAccess, type TunnelState } from '../shared/tunnels';
-import { manageProjectHash, manageProjectHref } from '../shared/projects';
-import { errorMessage } from './api';
-import { copyText, copyWhenReady } from './clipboard';
+import { describeTunnelAccess, describeTunnelSource, tunnelAccessStale, type TunnelAccess, type TunnelState } from '../../shared/tunnels';
+import { manageProjectHash, manageProjectHref } from '../../shared/projects';
+import { errorMessage } from '../web-sdk/api';
+import { copyText, copyWhenReady } from '../web-sdk/clipboard';
 import { IconButton, Spinner, Toast } from './components';
 
 type Notice = { tone: 'success' | 'error'; message: string; url?: string; copied?: boolean };

@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowClockwise, ArrowSquareOut, ChatCircleText, Copy, Play, Stop, TerminalWindow, Trash, Warning } from '@phosphor-icons/react';
 import type { AgentServer, AgentServerThread } from '../shared/agent-servers';
-import { api, errorMessage } from './api';
+import { api, errorMessage } from './web-sdk/api';
 import { useServerAvailable } from './connection';
-import { IconButton, Spinner } from './components';
+import { IconButton, Spinner } from './web-ui-kit/components';
 import { tunnelAccessStale } from '../shared/tunnels';
-import { staleWords, TunnelAccessLine, TunnelButtons, useTunnelActions, type TunnelActions } from './Tunnel';
+import { staleWords, TunnelAccessLine, TunnelButtons, useTunnelActions, type TunnelActions } from './web-ui-kit/Tunnel';
 import { agentEntries } from '../shared/logs';
 import { matchesWords } from './shelf-filter';
 

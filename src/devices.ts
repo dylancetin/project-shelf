@@ -1,6 +1,6 @@
 import { formatPairingCode, normalizePairingCode, PAIR_HASH_PREFIX, PAIRING_CODE_TTL_MS } from '../shared/auth';
-import { ApiRequestError, errorMessage } from './api';
-import { apiAsset, shelfPlatform } from './platform';
+import { ApiRequestError, errorMessage } from './web-sdk/api';
+import { apiAsset, shelfPlatform } from './web-sdk/platform';
 
 /** The extension mounts this frontend on a chrome-extension page; requests go through its bridge. */
 export const inExtension = () => Boolean(shelfPlatform().request);

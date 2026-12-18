@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { FolderOpen, GlobeHemisphereWest, UploadSimple, Plus, X, ArrowClockwise, Check, FileHtml, ArrowRight, DownloadSimple, MagnifyingGlass, LockSimple, Devices } from '@phosphor-icons/react';
 import type { Settings } from '../shared/types';
 import { DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, type SearchEngine } from '../shared/search';
-import { api, errorMessage } from './api';
-import { Dialog, ErrorNotice, Field, IconButton, Spinner } from './components';
+import { api, errorMessage } from './web-sdk/api';
+import { Dialog, ErrorNotice, Field, IconButton, Spinner } from './web-ui-kit/components';
 import { PwaPanel } from './Pwa';
 import { DevicesSettings } from './DevicesSettings';
 import { useServerAvailable } from './connection';
-import { apiAsset } from './platform';
+import { apiAsset } from './web-sdk/platform';
 import { parseTunnelAccess } from '../shared/tunnels';
 import { tunnelRulesProblem } from './TunnelAccessField';
 

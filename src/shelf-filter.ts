@@ -1,5 +1,5 @@
 import type { Project } from '../shared/types';
-import { isActive } from './api';
+import { isActive } from './web-sdk/api';
 import { sourceLabel } from './project-labels';
 
 /** Manage collections. Hidden entries appear only in `hidden`. */

@@ -4,8 +4,8 @@ import { SortableContext, rectSortingStrategy, useSortable, verticalListSortingS
 import { CSS } from '@dnd-kit/utilities';
 import { ArrowsDownUp, Bookmarks, CaretRight, DotsSixVertical, Folder, FolderOpen, Plus, X } from '@phosphor-icons/react';
 import { bookmarkFolders, bookmarkSections, bookmarkUrl, findBookmark, searchBookmarks, type BookmarkNode, type BookmarkSection } from '../shared/browser-bookmarks';
-import { errorMessage } from './api';
-import { ErrorNotice, IconButton, Spinner } from './components';
+import { errorMessage } from './web-sdk/api';
+import { ErrorNotice, IconButton, Spinner } from './web-ui-kit/components';
 import { BookmarkIcon, BookmarkIconProvider, BookmarkIconTools } from './BookmarkIcons';
 import { OrganizeDialog } from './OrganizeDialog';
 import { addBookmarkColumn, columnLayoutKey, compatibleShelfDrop, moveBookmarkSection, moveColumn, parseColumnLayout, reconcileColumnLayout, reorderVisibleSiblings, webColumnId, type ColumnLayout, type LayoutColumn, type ShelfDragScope } from './column-layout';

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { appBaseUrl, bridgeUrl, checkConnection, checkPairing, extensionSnapshotKey, healthUrl, isUnpairedAnswer, manageUrl, normalizeUrl, parseSettings, permissionOrigin } from '../extension/src/core';
 import { BRIDGE_CHANNEL, refusedRequestId, replyResponse, trustedParent, validApiRequest } from '../extension/src/protocol';
-import { api, isUnpaired, UNPAIRED_EVENT } from '../src/api';
+import { api, isUnpaired, UNPAIRED_EVENT } from '../src/web-sdk/api';
 import { UNPAIRED_CODE } from '../shared/auth';
-import { configurePlatform } from '../src/platform';
+import { configurePlatform } from '../src/web-sdk/platform';
 import { readSnapshot, saveSnapshot } from '../src/offline';
 import { project } from './helpers';
 

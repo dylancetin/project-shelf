@@ -1,7 +1,7 @@
 import { ArrowUpRight } from '@phosphor-icons/react';
 import type { Project, Settings } from '../shared/types';
-import { projectUrl } from './api';
-import { Spinner } from './components';
+import { projectUrl } from './web-sdk/api';
+import { Spinner } from './web-ui-kit/components';
 import { useServerAvailable } from './connection';
 import { urlLabel } from './project-labels';
 

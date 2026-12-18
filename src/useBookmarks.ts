@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BookmarkNode } from '../shared/browser-bookmarks';
-import { errorMessage } from './api';
-import { shelfPlatform } from './platform';
+import { errorMessage } from './web-sdk/api';
+import { shelfPlatform } from './web-sdk/platform';
 
 export function useBookmarks() {
   const provider = shelfPlatform().bookmarks;

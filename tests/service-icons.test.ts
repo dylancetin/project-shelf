@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ProjectAvatar } from '../src/components';
-import { serviceIcon } from '../src/service-icons';
+import { ProjectAvatar } from '../src/web-ui-kit/components';
+import { serviceIcon } from '../src/web-ui-kit/service-icons';
 import { project } from './helpers';
 
 const services = [

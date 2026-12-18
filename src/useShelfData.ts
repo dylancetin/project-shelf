@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import type { Project, Settings } from '../shared/types';
-import { api, errorMessage } from './api';
+import { api, errorMessage } from './web-sdk/api';
 import { readSnapshot, saveSnapshot, unknownRuntime } from './offline';
 
 export function useShelfData() {

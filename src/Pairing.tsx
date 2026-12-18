@@ -1,10 +1,10 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowClockwise, ArrowSquareOut, HardDrives, Info, LinkSimple } from '@phosphor-icons/react';
 import { normalizePairingCode, PAIR_HASH_PREFIX, type AuthStatus } from '../shared/auth';
-import { api, ApiRequestError, errorMessage, UNPAIRED_EVENT } from './api';
-import { ErrorNotice, ShelfMark, Spinner, Toast } from './components';
+import { api, ApiRequestError, errorMessage, UNPAIRED_EVENT } from './web-sdk/api';
+import { ErrorNotice, ShelfMark, Spinner, Toast } from './web-ui-kit/components';
 import { clearSnapshot } from './offline';
-import { shelfPlatform } from './platform';
+import { shelfPlatform } from './web-sdk/platform';
 import { codeLifetime, defaultDeviceName, formatCodeInput, inExtension, pairingErrorMessage, panelBaseUrl } from './devices';
 import './pairing.css';
 

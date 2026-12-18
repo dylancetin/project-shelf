@@ -1,4 +1,4 @@
-import type { Project } from '../shared/types';
+import type { Project } from '../../shared/types';
 
 // Downloaded, same-origin assets: rendering never contacts a favicon service or
 // probes a destination. Keep provenance in public/service-icons/SOURCES.md.

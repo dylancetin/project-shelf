@@ -1,4 +1,4 @@
-import type { BrowserBookmarks } from '../shared/browser-bookmarks';
+import type { BrowserBookmarks } from '../../shared/browser-bookmarks';
 
 export interface ShelfPlatform {
   request?: (path: string, init: RequestInit) => Promise<Response>;

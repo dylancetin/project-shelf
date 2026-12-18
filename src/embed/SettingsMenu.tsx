@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowCounterClockwise, EyeSlash, GearSix, X } from '@phosphor-icons/react';
 import { BUBBLE_PIXELS, type BubbleCorner, type BubbleSettings, type BubbleSize, type EmbedSurface, type EmbedTab } from '../../shared/embed';
-import { IconButton } from '../components';
+import { IconButton } from '../web-ui-kit/components';
 import type { HostSettings } from './host';
 
 const CORNERS: { value: BubbleCorner; label: string }[] = [

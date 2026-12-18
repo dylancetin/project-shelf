@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Play, Stop, Hammer, RocketLaunch, Star, Copy, Trash, FolderOpen, Image, Check, TerminalWindow, ArrowClockwise, DownloadSimple, ArrowDown, CaretRight, Eye, EyeSlash } from '@phosphor-icons/react';
 import type { Project, Settings, RunMode, LogoFile, LogLine } from '../shared/types';
-import { api, errorMessage, isActive } from './api';
-import { Dialog, ErrorNotice, Field, IconButton, ProjectAvatar, Spinner, Status } from './components';
+import { api, errorMessage, isActive } from './web-sdk/api';
+import { Dialog, ErrorNotice, Field, IconButton, ProjectAvatar, Spinner, Status } from './web-ui-kit/components';
 import { HostnameSelect, OpenLink, type OpenProject } from './project-links';
 import { useServerAvailable } from './connection';
-import { copyText } from './clipboard';
+import { copyText } from './web-sdk/clipboard';
 import { parseTunnelAccess, projectTunnelAccess, tunnelAccessStale, type TunnelAccessMode } from '../shared/tunnels';
-import { staleWords, TunnelStaleNotice, useTunnelActions } from './Tunnel';
+import { staleWords, TunnelStaleNotice, useTunnelActions } from './web-ui-kit/Tunnel';
 import { savedTunnelMode, TunnelAccessField, tunnelRulesProblem } from './TunnelAccessField';
 
 type Tab = 'overview' | 'commands' | 'logs' | 'duplicate' | 'remove';

@@ -1,7 +1,7 @@
 import type { Ref } from 'react';
 import type { BubbleSize } from '../../shared/embed';
 import { BUBBLE_PIXELS } from '../../shared/embed';
-import { ProjectAvatar } from '../components';
+import { ProjectAvatar } from '../web-ui-kit/components';
 import { countLabel, type TargetView } from './model';
 
 /** Fills the whole frame; the host owns the frame's size, position and idle opacity. */

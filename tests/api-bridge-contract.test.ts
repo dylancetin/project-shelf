@@ -1,17 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createApp } from '../server/app';
-import { api } from '../src/api';
-import { configurePlatform } from '../src/platform';
+import { api } from '../src/web-sdk/api';
+import { configurePlatform } from '../src/web-sdk/platform';
 import { BRIDGE_CHANNEL, validApiRequest } from '../extension/src/protocol';
 import { activeThreads, cleanup, FakeAgentSupervisor, fixture, project } from './helpers';
 
-// Contract: every request the shared client (`api` in src/api.ts) can make must pass the extension
+// Contract: every request the shared client (`api` in src/web-sdk/api.ts) can make must pass the extension
 // bridge's allowlist (`validApiRequest` in extension/src/protocol.ts), or the new-tab dashboard refuses it
 // at runtime with REFUSED_REQUEST, and must reach a registered server route.
 //
 // `api` is enumerated, so a function added later is covered without editing this file.
 
-/** `api` members that only build a value and make no request. None today (asset URLs are `apiAsset` in src/platform.ts). */
+/** `api` members that only build a value and make no request. None today (asset URLs are `apiAsset` in src/web-sdk/platform.ts). */
 const NON_REQUESTING: string[] = [];
 
 /**
