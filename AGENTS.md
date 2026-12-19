@@ -8,7 +8,7 @@ Build on the existing application rather than replacing it with a demo. Display 
 
 ## Stack and commands
 
-- **Runtime/package manager:** Bun. Use `bun install`; commit `bun.lock` when dependencies change.
+- **Runtime/package manager:** Bun 1.5 (pinned by `packageManager`). Use `bun install`; commit `bun.lock` when dependencies change.
 - **Backend:** Hono on Bun HTTP server, TypeScript, built-in `bun:sqlite`.
 - **Frontend:** React, Vite, plain CSS, `@phosphor-icons/react`.
 - **Default application port:** `4958`. Keep this stable unless the task explicitly changes it.

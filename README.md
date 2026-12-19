@@ -92,7 +92,7 @@ With the app running (and pairing off), `bun run smoke` checks the API using tem
 
 ## Keep it running with systemd
 
-`deploy/project-shelf.service` is a user service for this checkout. **Every start and restart runs `bun run build` before serving on port 4958.** A failed build prevents startup and is retried after 10 seconds; it never silently serves an old build. The server also restarts after unexpected clean exits or crashes. An explicit `systemctl stop` stays stopped. Update its paths if moving the checkout or Bun executable. Install dependencies with `bun install --frozen-lockfile` after dependency changes (not on every boot).
+`deploy/project-shelf.service` is a user service for this checkout. **Every start and restart runs `bun run build` before serving on port 4958.** A failed build prevents startup and is retried after 10 seconds; it never silently serves an old build. The server also restarts after unexpected clean exits or crashes. An explicit `systemctl stop` stays stopped. Update its paths if moving the checkout or Bun executable. The panel needs Bun 1.5 or newer (`packageManager` in `package.json`) at `~/.bun/bin/bun`. Install dependencies with `bun install --frozen-lockfile` after dependency changes (not on every boot).
 
 ```sh
 systemctl --user link "$PWD/deploy/project-shelf.service"
