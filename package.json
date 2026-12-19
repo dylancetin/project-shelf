@@ -9,13 +9,13 @@
   },
   "scripts": {
     "dev": "bun scripts/dev.ts",
-    "build": "tsc --noEmit && vite build",
+    "build": "bun check && vite build",
     "start": "bun server/index.ts",
     "test": "bun test",
     "smoke": "bun scripts/smoke.ts",
     "pair": "bun scripts/pair.ts",
-    "typecheck": "tsc --noEmit",
-    "extension:build": "tsc --noEmit && bun scripts/build-extension.ts"
+    "typecheck": "bun check",
+    "extension:build": "bun check && bun scripts/build-extension.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

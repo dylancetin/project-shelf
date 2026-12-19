@@ -15,13 +15,15 @@ Build on the existing application rather than replacing it with a demo. Display 
 
 ```sh
 bun dev                 # Vite :4958; backend on loopback :4959
-bun run typecheck       # TypeScript across client, server, scripts, and tests
+bun run typecheck       # `bun check` (tsc-compatible, TypeScript 7.1) across client, server, scripts, tests
 bun test                # Isolated fixture-based backend tests
 bun run build           # Typecheck and production Vite build
 bun start               # Bun serves dist/ and /api on :4958
 bun run smoke           # Black-box checks against http://127.0.0.1:4958 (pairing off)
 bun run pair            # Recovery: print a pairing code (--off turns pairing off)
 ```
+
+Type checking uses Bun's built-in `bun check`, which reads the same `tsconfig.json` and reports the same errors as `tsc --noEmit` in a fraction of the time. The `typescript` dev dependency stays for editors, which still use the TypeScript language service.
 
 The smoke script accepts a different base URL: `bun scripts/smoke.ts http://127.0.0.1:4960`.
 
